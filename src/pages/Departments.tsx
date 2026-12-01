@@ -1,4 +1,3 @@
-
 import { useEffect, useState, type FormEvent } from "react";
 import { useSelector } from "react-redux";
 import {
@@ -10,19 +9,25 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import { confirmDelete } from "../utils/confirmDelete";
 
 import type { RootState } from "../store/store";
 import {
   getDepartments,
+  getPaginatedDepartments,
   type Department,
 } from "../services/departmentService";
-import { submitAndStoreRequest } from "../utils/requestStorage";
+import { submitRequest } from "../services/requestService";
+import { confirmDelete } from "../utils/confirmDelete";
 
 import "../App.css";
 
 type Action = "CREATE" | "UPDATE" | "DELETE";
 type DepartmentForm = Omit<Department, "id">;
+
+type FieldErrors = {
+  departmentName?: string;
+  description?: string;
+};
 
 const emptyForm: DepartmentForm = {
   departmentCode: "",
@@ -38,6 +43,7 @@ function Departments() {
   const isMaker = user?.role === "MAKER";
 
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -48,74 +54,62 @@ function Departments() {
   const [action, setAction] = useState<Action>("CREATE");
   const [selectedItem, setSelectedItem] = useState<Department | null>(null);
   const [form, setForm] = useState<DepartmentForm>(emptyForm);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
-  // Fetch Departments
+  // Fetch server-side paginated + cached departments
   useEffect(() => {
-    const fetchDepartments = async () => {
+    let cancelled = false;
+
+    const fetchDepartmentsPage = async () => {
       try {
         setLoading(true);
         setError("");
 
-        const response = await getDepartments();
-        setDepartments(response.data || []);
+        const response = await getPaginatedDepartments(
+          currentPage,
+          ITEMS_PER_PAGE,
+          searchTerm
+        );
+
+        if (!cancelled) {
+          const items = Array.isArray(response.data) ? response.data : [];
+          setDepartments(items);
+
+          const effectiveTotal =
+            searchTerm.trim() &&
+            items.length < ITEMS_PER_PAGE &&
+            currentPage === 1
+              ? items.length
+              : response.total;
+
+          setTotalRecords(effectiveTotal);
+        }
       } catch (err) {
         console.error("Departments API Error:", err);
-        setError("Unable to load departments. Please try again.");
+        if (!cancelled) {
+          setError("Unable to load departments. Please try again.");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchDepartments();
-  }, []);
+    void fetchDepartmentsPage();
 
-  // Search
-  const filteredDepartments = departments.filter((item) => {
-    const search = searchTerm.toLowerCase();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm]);
 
-    return (
-      item.departmentCode.toLowerCase().includes(search) ||
-      item.departmentName.toLowerCase().includes(search) ||
-      item.description.toLowerCase().includes(search) ||
-      item.status.toLowerCase().includes(search)
-    );
-  });
-
-  // Pagination
-  const totalPages = Math.ceil(
-    filteredDepartments.length / ITEMS_PER_PAGE
-  );
-
+  const totalPages = Math.ceil(totalRecords / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-
-  const currentItems = filteredDepartments.slice(
-    startIndex,
-    startIndex + ITEMS_PER_PAGE
-  );
-
-  // Generate Department Code
-  const generateDepartmentCode = () => {
-    const highest = departments.reduce((max, item) => {
-      const number = Number(
-        item.departmentCode.replace(/^DEPT[-_]?/i, "")
-      );
-
-      return Number.isNaN(number) ? max : Math.max(max, number);
-    }, 0);
-
-    return `DEPT${String(highest + 1).padStart(3, "0")}`;
-  };
 
   // Add Department
   const handleAdd = () => {
     setAction("CREATE");
     setSelectedItem(null);
-
-    setForm({
-      ...emptyForm,
-      departmentCode: generateDepartmentCode(),
-    });
-
+    setForm(emptyForm);
+    setFieldErrors({});
     setShowForm(true);
   };
 
@@ -125,24 +119,40 @@ function Departments() {
     setSelectedItem(item);
 
     setForm({
-      departmentCode: item.departmentCode,
-      departmentName: item.departmentName,
-      description: item.description,
-      status: item.status,
+      departmentCode: item.departmentCode ?? "",
+      departmentName: item.departmentName ?? "",
+      description: item.description ?? "",
+      status: item.status ?? "ACTIVE",
     });
 
+    setFieldErrors({});
     setShowForm(true);
   };
 
-  // Close Modal
+  // Close Form
   const closeForm = () => {
     setShowForm(false);
     setSelectedItem(null);
     setForm(emptyForm);
+    setFieldErrors({});
     setAction("CREATE");
   };
 
-  // Input Change
+  // Validate Individual Field
+  const validateField = (
+    field: keyof FieldErrors,
+    value: string
+  ) => {
+    if (!value.trim()) {
+      return field === "departmentName"
+        ? "Department Name is required."
+        : "Description is required.";
+    }
+
+    return "";
+  };
+
+  // Handle Input Change
   const handleChange = (
     field: keyof DepartmentForm,
     value: string
@@ -151,6 +161,31 @@ function Departments() {
       ...previous,
       [field]: value,
     }));
+
+    if (field === "departmentName" || field === "description") {
+      setFieldErrors((previous) => ({
+        ...previous,
+        [field]: validateField(field, value),
+      }));
+    }
+  };
+
+  // Validate All Fields Together
+  const validateForm = () => {
+    const errors: FieldErrors = {
+      departmentName: validateField(
+        "departmentName",
+        form.departmentName
+      ),
+      description: validateField(
+        "description",
+        form.description
+      ),
+    };
+
+    setFieldErrors(errors);
+
+    return !errors.departmentName && !errors.description;
   };
 
   // Submit Create / Update Request
@@ -158,26 +193,35 @@ function Departments() {
     event.preventDefault();
 
     if (!user) return;
-
-    const duplicate = departments.some(
-      (item) =>
-        item.departmentCode.toLowerCase() ===
-          form.departmentCode.trim().toLowerCase() &&
-        item.id !== selectedItem?.id
-    );
-
-    if (duplicate) {
-      toast.error("This Department Code already exists.");
-      return;
-    }
+    if (!validateForm()) return;
 
     try {
       setFormLoading(true);
+
+      if (action === "UPDATE") {
+        const allDeptsRes = await getDepartments();
+        const allDepartments = Array.isArray(allDeptsRes?.data)
+          ? allDeptsRes.data
+          : departments;
+
+        const duplicate = allDepartments.some(
+          (item) =>
+            String(item.departmentCode ?? "").toLowerCase() ===
+              form.departmentCode.trim().toLowerCase() &&
+            item.id !== selectedItem?.id
+        );
+
+        if (duplicate) {
+          toast.error("This Department Code already exists.");
+          return;
+        }
+      }
 
       const payload = {
         module: "DEPARTMENTS",
         action,
         requestedBy: user.username,
+
         ...(action === "UPDATE" && selectedItem
           ? {
               recordId: selectedItem.id,
@@ -189,20 +233,23 @@ function Departments() {
               },
             }
           : {}),
+
         newData: {
-          ...form,
-          departmentCode: form.departmentCode.trim(),
+          ...(action === "UPDATE"
+            ? { departmentCode: form.departmentCode.trim() }
+            : {}),
           departmentName: form.departmentName.trim(),
           description: form.description.trim(),
+          status: form.status,
         },
       };
 
-      await submitAndStoreRequest(payload);
+      await submitRequest(payload);
 
       toast.success(
         action === "CREATE"
-          ? "Department creation request submitted!"
-          : "Department update request submitted!"
+          ? "Department request submitted"
+          : "Department update request submitted"
       );
 
       closeForm();
@@ -238,8 +285,9 @@ function Departments() {
         },
       };
 
-      await submitAndStoreRequest(payload);
-      toast.success("Department removal request submitted!");
+      await submitRequest(payload);
+
+      toast.success("Department delete request submitted");
     } catch (err) {
       console.error("Department deletion error:", err);
       toast.error("Unable to submit removal request.");
@@ -250,7 +298,6 @@ function Departments() {
 
   return (
     <div className="employee-types-page">
-      {/* Page Heading */}
       <div className="page-heading">
         <div>
           <h1>Departments</h1>
@@ -269,7 +316,6 @@ function Departments() {
         )}
       </div>
 
-      {/* Search and Count */}
       <div className="employee-types-toolbar">
         <div className="employee-types-search">
           <Search size={18} />
@@ -289,26 +335,23 @@ function Departments() {
           <Building2 size={18} />
 
           <span>
-            Total Departments: <strong>{filteredDepartments.length}</strong>
+            Total Departments: <strong>{totalRecords}</strong>
           </span>
         </div>
       </div>
 
-      {/* Loading */}
       {loading && (
         <div className="table-message">
           Loading departments...
         </div>
       )}
 
-      {/* Error */}
       {!loading && error && (
         <div className="table-error">
           {error}
         </div>
       )}
 
-      {/* Table */}
       {!loading && !error && (
         <div className="employee-types-table-wrapper">
           <table className="employee-types-table">
@@ -323,11 +366,11 @@ function Departments() {
             </thead>
 
             <tbody>
-              {currentItems.map((item) => (
+              {departments.map((item) => (
                 <tr key={item.id}>
-                  <td>{item.departmentCode}</td>
-                  <td>{item.departmentName}</td>
-                  <td>{item.description}</td>
+                  <td>{item.departmentCode ?? "—"}</td>
+                  <td>{item.departmentName ?? "—"}</td>
+                  <td>{item.description ?? "—"}</td>
 
                   <td>
                     <span
@@ -337,7 +380,7 @@ function Departments() {
                           : "status-inactive"
                       }
                     >
-                      {item.status}
+                      {item.status ?? "—"}
                     </span>
                   </td>
 
@@ -355,7 +398,7 @@ function Departments() {
                         <button
                           className="employee-delete-btn"
                           title="Delete Department"
-                          onClick={() => handleDelete(item)}
+                          onClick={() => void handleDelete(item)}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -365,7 +408,7 @@ function Departments() {
                 </tr>
               ))}
 
-              {filteredDepartments.length === 0 && (
+              {departments.length === 0 && (
                 <tr>
                   <td
                     colSpan={isMaker ? 5 : 4}
@@ -380,18 +423,14 @@ function Departments() {
         </div>
       )}
 
-      {/* Pagination */}
       {!loading && !error && (
         <div className="employees-pagination">
           <span>
-            Showing {filteredDepartments.length === 0 ? 0 : startIndex + 1}
+            Showing {departments.length === 0 ? 0 : startIndex + 1}
             {" - "}
-            {Math.min(
-              startIndex + ITEMS_PER_PAGE,
-              filteredDepartments.length
-            )}
+            {startIndex + departments.length}
             {" of "}
-            {filteredDepartments.length}
+            {totalRecords}
           </span>
 
           <div>
@@ -407,9 +446,7 @@ function Departments() {
             </span>
 
             <button
-              disabled={
-                currentPage >= totalPages || totalPages === 0
-              }
+              disabled={currentPage >= totalPages || totalPages === 0}
               onClick={() => setCurrentPage((page) => page + 1)}
             >
               Next
@@ -418,7 +455,6 @@ function Departments() {
         </div>
       )}
 
-      {/* Add / Edit Modal */}
       {showForm && (
         <div className="employee-modal-overlay">
           <div className="employee-modal">
@@ -447,45 +483,58 @@ function Departments() {
             <form
               className="employee-modal-form"
               onSubmit={handleSubmit}
+              noValidate
             >
               <div className="employee-modal-grid">
                 <div className="employee-form-field">
-                  <label>Department Code</label>
-                  <input
-                    value={form.departmentCode}
-                    readOnly
-                  />
-                  <small>Automatically generated</small>
-                </div>
+                  <label>
+                    Department Name
+                    <span className="required-star">*</span>
+                  </label>
 
-                <div className="employee-form-field">
-                  <label>Department Name</label>
                   <input
                     type="text"
-                    required
                     value={form.departmentName}
+                    aria-invalid={!!fieldErrors.departmentName}
                     onChange={(e) =>
                       handleChange("departmentName", e.target.value)
                     }
                     placeholder="Enter department name"
                   />
+
+                  {fieldErrors.departmentName && (
+                    <small className="field-error">
+                      {fieldErrors.departmentName}
+                    </small>
+                  )}
                 </div>
 
                 <div className="employee-form-field">
-                  <label>Description</label>
+                  <label>
+                    Description
+                    <span className="required-star">*</span>
+                  </label>
+
                   <input
                     type="text"
-                    required
                     value={form.description}
+                    aria-invalid={!!fieldErrors.description}
                     onChange={(e) =>
                       handleChange("description", e.target.value)
                     }
                     placeholder="Enter description"
                   />
+
+                  {fieldErrors.description && (
+                    <small className="field-error">
+                      {fieldErrors.description}
+                    </small>
+                  )}
                 </div>
 
                 <div className="employee-form-field">
                   <label>Status</label>
+
                   <select
                     value={form.status}
                     onChange={(e) =>

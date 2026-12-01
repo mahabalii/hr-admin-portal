@@ -1,5 +1,9 @@
 import api from "./api";
-import { applyApprovedRequestToRecords } from "../utils/requestStorage";
+import {
+  fetchPaginated,
+  clearModuleCache,
+  type PaginatedResponse,
+} from "./paginationHelper";
 
 // Attendance data structure
 export interface Attendance {
@@ -19,14 +23,37 @@ export interface AttendanceResponse {
   data: Attendance[];
 }
 
-// Attendance records change only when an approved request is applied.
+// Clear cached pages for attendance
+export const clearAttendanceCache = () => {
+  clearModuleCache("/attendance");
+};
+
+// Fetch all attendance records from Mockoon CRUD route
 export const getAttendance = async (): Promise<AttendanceResponse> => {
-  const response = await api.get<AttendanceResponse>("/attendance");
+  const response = await api.get<Attendance[] | AttendanceResponse>(
+    "/attendance"
+  );
+
+  const list = Array.isArray(response.data)
+    ? response.data
+    : response.data?.data ?? [];
+
   return {
-    ...response.data,
-    data: applyApprovedRequestToRecords(
-      "ATTENDANCE",
-      response.data.data || []
-    ),
+    success: true,
+    message: "Attendance fetched successfully",
+    data: list,
   };
+};
+
+// Fetch paginated & cached attendance records
+export const getPaginatedAttendance = (
+  page: number,
+  limit: number,
+  search?: string
+): Promise<PaginatedResponse<Attendance>> => {
+  return fetchPaginated<Attendance>("/attendance", page, limit, {
+    search,
+    sort: "date",
+    order: "desc",
+  });
 };

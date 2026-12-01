@@ -19,54 +19,14 @@ import { toast } from "react-toastify";
 import type { RootState } from "../store/store";
 import {
   getRequests,
-  approveRequest,
-  rejectRequest,
+  updateRequest,
   type MakerRequest,
 } from "../services/requestService";
+import { applyApprovedRequest } from "../services/approvalService";
 
 import "../App.css";
 
-const STORAGE_KEY = "hr_maker_checker_requests";
-
 type ConfirmAction = "APPROVE" | "REJECT" | null;
-
-// Get local requests
-const getLocalRequests = (): MakerRequest[] => {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const parsed: unknown = saved ? JSON.parse(saved) : [];
-
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (err) {
-    console.error("Local request error:", err);
-    return [];
-  }
-};
-
-// Update or insert request in LocalStorage
-const updateLocalRequest = (updatedRequest: MakerRequest): void => {
-  const localRequests = getLocalRequests();
-
-  const existingIndex = localRequests.findIndex(
-    (request) =>
-      String(request.id) === String(updatedRequest.id)
-  );
-
-  let updatedRequests: MakerRequest[];
-
-  if (existingIndex !== -1) {
-    updatedRequests = localRequests.map((request, index) =>
-      index === existingIndex ? updatedRequest : request
-    );
-  } else {
-    updatedRequests = [...localRequests, updatedRequest];
-  }
-
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(updatedRequests)
-  );
-};
 
 // Format field labels
 function formatLabel(key: string): string {
@@ -210,64 +170,23 @@ function MakerChecker() {
 
   const isChecker = user?.role === "CHECKER";
 
-  // Fetch all requests
+  // Fetch requests from Mockoon
   useEffect(() => {
     let ignore = false;
 
     const fetchRequests = async () => {
-      // Load LocalStorage first
-      const localRequests = getLocalRequests();
-
-      // Show locally saved requests immediately
-      if (!ignore && localRequests.length > 0) {
-        setRequests(localRequests);
-      }
-
       try {
         const response = await getRequests();
 
-        const latestLocalRequests = getLocalRequests();
-
-        const apiRequests = Array.isArray(response.data)
-          ? response.data
-          : [];
-
-        // LocalStorage data gets priority over API data
-        const requestsById = new Map<string, MakerRequest>();
-
-        latestLocalRequests.forEach((request) => {
-          requestsById.set(String(request.id), request);
-        });
-
-        apiRequests.forEach((request) => {
-          const requestId = String(request.id);
-
-          if (!requestsById.has(requestId)) {
-            requestsById.set(requestId, request);
-          }
-        });
-
-        const combinedRequests = Array.from(
-          requestsById.values()
-        );
-
         if (!ignore) {
-          setRequests(combinedRequests);
+          setRequests(response.data);
           setError("");
         }
       } catch (err) {
         console.error("Request API Error:", err);
 
-        const latestLocalRequests = getLocalRequests();
-
         if (!ignore) {
-          setRequests(latestLocalRequests);
-
-          if (latestLocalRequests.length === 0) {
-            setError(
-              "Unable to load requests. Please try again."
-            );
-          }
+          setError("Unable to load requests. Please try again.");
         }
       } finally {
         if (!ignore) {
@@ -308,65 +227,48 @@ function MakerChecker() {
   const handleApprove = async () => {
     if (!selectedRequest || !isChecker || processing) return;
 
+    if (selectedRequest.status !== "PENDING") {
+      toast.error("This request has already been reviewed.");
+      return;
+    }
+
     try {
       setProcessing(true);
 
-      let apiSuccess = true;
+      // Step 1: Apply changes to the main module data
+      await applyApprovedRequest(selectedRequest);
 
-      // Call API, but do not trust its static response ID
-      try {
-        await approveRequest(selectedRequest.id);
-      } catch (apiError) {
-        apiSuccess = false;
-        console.error(
-          "Approve API Error. Saving status locally:",
-          apiError
-        );
-      }
-
-      // Preserve the original request ID and data
-      const updatedRequest: MakerRequest = {
-        ...selectedRequest,
-        id: String(selectedRequest.id),
+      // Step 2: Update request status in Mockoon
+      const changes: Partial<MakerRequest> = {
         status: "APPROVED",
         reviewedAt: new Date().toISOString(),
-        reviewedBy: user?.name || "Checker",
+        reviewedBy: user?.username || user?.name || "Checker",
       };
 
-      // Save approved status in LocalStorage
-      updateLocalRequest(updatedRequest);
+      const response = await updateRequest(
+        selectedRequest.id,
+        changes
+      );
 
-      // Update current screen
-      setRequests((previous) => {
-        const exists = previous.some(
-          (request) =>
-            String(request.id) === String(updatedRequest.id)
-        );
+      const savedRequest = response.data;
 
-        if (exists) {
-          return previous.map((request) =>
-            String(request.id) === String(updatedRequest.id)
-              ? updatedRequest
-              : request
-          );
-        }
+      // Step 3: Update current screen
+      setRequests((previous) =>
+        previous.map((request) =>
+          String(request.id) === String(selectedRequest.id)
+            ? savedRequest
+            : request
+        )
+      );
 
-        return [...previous, updatedRequest];
-      });
-
-      if (apiSuccess) {
-        toast.success("Request approved successfully!");
-      } else {
-        toast.warning(
-          "Request approved locally. API was unavailable."
-        );
-      }
+      toast.success("Request approved successfully!");
 
       setSelectedRequest(null);
       setRemarks("");
+      setConfirmAction(null);
     } catch (err) {
       console.error("Approve Request Error:", err);
-      toast.error("Unable to save approval.");
+      toast.error("Unable to approve request. Please try again.");
     } finally {
       setProcessing(false);
     }
@@ -376,6 +278,11 @@ function MakerChecker() {
   const handleReject = async () => {
     if (!selectedRequest || !isChecker || processing) return;
 
+    if (selectedRequest.status !== "PENDING") {
+      toast.error("This request has already been reviewed.");
+      return;
+    }
+
     if (!remarks.trim()) {
       toast.error("Please enter rejection remarks.");
       return;
@@ -384,62 +291,35 @@ function MakerChecker() {
     try {
       setProcessing(true);
 
-      let apiSuccess = true;
-
-      // Call API, but do not trust its static response ID
-      try {
-        await rejectRequest(selectedRequest.id, {
-          remarks: remarks.trim(),
-        });
-      } catch (apiError) {
-        apiSuccess = false;
-        console.error(
-          "Reject API Error. Saving status locally:",
-          apiError
-        );
-      }
-
-      // Preserve the original request ID and data
-      const updatedRequest: MakerRequest = {
-        ...selectedRequest,
-        id: String(selectedRequest.id),
+      const changes: Partial<MakerRequest> = {
         status: "REJECTED",
         remarks: remarks.trim(),
         reviewedAt: new Date().toISOString(),
-        reviewedBy: user?.name || "Checker",
+        reviewedBy: user?.username || user?.name || "Checker",
       };
 
-      // Save rejected status in LocalStorage
-      updateLocalRequest(updatedRequest);
+      // Update request in Mockoon
+      const response = await updateRequest(
+        selectedRequest.id,
+        changes
+      );
+
+      const savedRequest = response.data;
 
       // Update current screen
-      setRequests((previous) => {
-        const exists = previous.some(
-          (request) =>
-            String(request.id) === String(updatedRequest.id)
-        );
+      setRequests((previous) =>
+        previous.map((request) =>
+          String(request.id) === String(selectedRequest.id)
+            ? savedRequest
+            : request
+        )
+      );
 
-        if (exists) {
-          return previous.map((request) =>
-            String(request.id) === String(updatedRequest.id)
-              ? updatedRequest
-              : request
-          );
-        }
-
-        return [...previous, updatedRequest];
-      });
-
-      if (apiSuccess) {
-        toast.success("Request rejected successfully!");
-      } else {
-        toast.warning(
-          "Request rejected locally. API was unavailable."
-        );
-      }
+      toast.success("Request rejected successfully!");
 
       setSelectedRequest(null);
       setRemarks("");
+      setConfirmAction(null);
     } catch (err) {
       console.error("Reject Request Error:", err);
       toast.error("Unable to save rejection.");
@@ -454,13 +334,13 @@ function MakerChecker() {
 
     const action = confirmAction;
 
-    setConfirmAction(null);
-
     if (action === "APPROVE") {
       await handleApprove();
     } else {
       await handleReject();
     }
+
+    setConfirmAction(null);
   };
 
   if (!user) {
@@ -469,7 +349,6 @@ function MakerChecker() {
 
   return (
     <div className="maker-checker-page">
-
       {/* Page Header */}
       <div className="maker-checker-header">
         <div>
@@ -509,20 +388,14 @@ function MakerChecker() {
         </div>
 
         {loading ? (
-          <p className="request-message">
-            Loading requests...
-          </p>
+          <p className="request-message">Loading requests...</p>
         ) : error ? (
-          <p className="request-error">
-            {error}
-          </p>
+          <p className="request-error">{error}</p>
         ) : pendingRequests.length === 0 ? (
           <div className="request-empty-state">
             <GitPullRequest size={38} />
             <h3>No Pending Requests</h3>
-            <p>
-              There are no pending requests right now.
-            </p>
+            <p>There are no pending requests right now.</p>
           </div>
         ) : (
           <div className="request-table-wrapper">
@@ -629,7 +502,6 @@ function MakerChecker() {
             </div>
 
             <div className="audit-modal-body">
-
               {/* Request Status */}
               <div className="audit-detail-status-row">
                 <span className="audit-detail-label">
@@ -746,7 +618,7 @@ function MakerChecker() {
         </div>
       )}
 
-      {/* Simple Confirmation Modal */}
+      {/* Confirmation Modal */}
       {confirmAction && selectedRequest && (
         <div className="employee-modal-overlay">
           <div className="confirm-modal">

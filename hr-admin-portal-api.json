@@ -219,14 +219,14 @@
       "responses": [
         {
           "uuid": "38916d4b-811c-4b07-bd9d-6b72e0e3e6cd",
-          "body": "\n{\n  \"success\": true,\n  \"message\": \"Employees fetched successfully\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"employeeId\": \"EMP001\",\n      \"firstName\": \"Rahul\",\n      \"lastName\": \"Sharma\",\n      \"email\": \"rahul@example.com\",\n      \"phone\": \"9876543210\",\n      \"department\": \"IT\",\n      \"designation\": \"Frontend Developer\",\n      \"employeeType\": \"Permanent\",\n      \"joiningDate\": \"2025-01-15\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 2,\n      \"employeeId\": \"EMP002\",\n      \"firstName\": \"Priya\",\n      \"lastName\": \"Singh\",\n      \"email\": \"priya@example.com\",\n      \"phone\": \"9876543211\",\n      \"department\": \"HR\",\n      \"designation\": \"HR Executive\",\n      \"employeeType\": \"Contract\",\n      \"joiningDate\": \"2025-03-10\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 3,\n      \"employeeId\": \"EMP003\",\n      \"firstName\": \"Amit\",\n      \"lastName\": \"Kumar\",\n      \"email\": \"amit@example.com\",\n      \"phone\": \"9876543212\",\n      \"department\": \"Finance\",\n      \"designation\": \"Accountant\",\n      \"employeeType\": \"Permanent\",\n      \"joiningDate\": \"2024-11-20\",\n      \"status\": \"INACTIVE\"\n    }\n  ]\n}\n",
+          "body": "\n{\n  \"success\": true,\n  \"message\": \"Employees fetched successfully\",\n  \"data\": {{data 'employees'}}\n}\n",
           "latency": 0,
           "statusCode": 200,
           "label": "",
           "headers": [],
           "bodyType": "INLINE",
           "filePath": "",
-          "databucketID": "",
+          "databucketID": "75r6",
           "sendFileAsBody": false,
           "rules": [],
           "rulesOperator": "OR",
@@ -250,14 +250,14 @@
       "responses": [
         {
           "uuid": "2840283e-22ce-48ba-808f-915748dba18f",
-          "body": "{\n  \"success\": true,\n  \"message\": \"Employee types fetched successfully\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"typeCode\": \"ET001\",\n      \"typeName\": \"Permanent\",\n      \"description\": \"Full-time permanent employees\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 2,\n      \"typeCode\": \"ET002\",\n      \"typeName\": \"Contract\",\n      \"description\": \"Employees hired for a fixed period\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 3,\n      \"typeCode\": \"ET003\",\n      \"typeName\": \"Intern\",\n      \"description\": \"Employees working as interns\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 4,\n      \"typeCode\": \"ET004\",\n      \"typeName\": \"Part-Time\",\n      \"description\": \"Employees working for limited hours\",\n      \"status\": \"INACTIVE\"\n    }\n  ]\n}",
+          "body": "{\n  \"success\": true,\n  \"message\": \"Employee types fetched successfully\",\n  \"data\": {{data 'employee-types'}}\n}",
           "latency": 0,
           "statusCode": 200,
-          "label": "Fetches the list of all employee types from the HR Admin Portal. This endpoint is used to display employee type records in the Employee Types module. Supports viewing, searching, and pagination on the frontend.",
+          "label": "",
           "headers": [],
           "bodyType": "INLINE",
           "filePath": "",
-          "databucketID": "",
+          "databucketID": "8bq6",
           "sendFileAsBody": false,
           "rules": [],
           "rulesOperator": "OR",
@@ -281,7 +281,7 @@
       "responses": [
         {
           "uuid": "0ceb5ec3-3489-4994-82e9-64416fa2eaa6",
-          "body": "{\n  \"success\": true,\n  \"message\": \"Departments fetched successfully\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"departmentCode\": \"D001\",\n      \"departmentName\": \"Information Technology\",\n      \"description\": \"IT and software development\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 2,\n      \"departmentCode\": \"D002\",\n      \"departmentName\": \"Human Resources\",\n      \"description\": \"HR management and recruitment\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 3,\n      \"departmentCode\": \"D003\",\n      \"departmentName\": \"Finance\",\n      \"description\": \"Finance and accounting\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 4,\n      \"departmentCode\": \"D004\",\n      \"departmentName\": \"Marketing\",\n      \"description\": \"Marketing and promotion\",\n      \"status\": \"INACTIVE\"\n    }\n  ]\n}",
+          "body": "{\n  \"success\": true,\n  \"message\": \"Departments fetched successfully\",\n  \"data\": {{data 'departments'}}\n}",
           "latency": 0,
           "statusCode": 200,
           "label": "",
@@ -312,7 +312,7 @@
       "responses": [
         {
           "uuid": "83ca8daa-ba5f-4abd-a7b6-2e7627744c15",
-          "body": "{\n  \"success\": true,\n  \"message\": \"Designations fetched successfully\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"designationCode\": \"DS001\",\n      \"designationName\": \"Frontend Developer\",\n      \"department\": \"Information Technology\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 2,\n      \"designationCode\": \"DS002\",\n      \"designationName\": \"Backend Developer\",\n      \"department\": \"Information Technology\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 3,\n      \"designationCode\": \"DS003\",\n      \"designationName\": \"HR Executive\",\n      \"department\": \"Human Resources\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 4,\n      \"designationCode\": \"DS004\",\n      \"designationName\": \"Accountant\",\n      \"department\": \"Finance\",\n      \"status\": \"ACTIVE\"\n    },\n    {\n      \"id\": 5,\n      \"designationCode\": \"DS005\",\n      \"designationName\": \"Marketing Manager\",\n      \"department\": \"Marketing\",\n      \"status\": \"INACTIVE\"\n    }\n  ]\n}",
+          "body": "{\n  \"success\": true,\n  \"message\": \"Designations fetched successfully\",\n  \"data\": {{data 'designations'}}\n}",
           "latency": 0,
           "statusCode": 200,
           "label": "",
@@ -343,7 +343,7 @@
       "responses": [
         {
           "uuid": "fcb31138-ec34-4dae-ba9e-2934411cfac2",
-          "body": "{\n  \"success\": true,\n  \"message\": \"Attendance fetched successfully\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"employeeId\": \"EMP001\",\n      \"employeeName\": \"Rahul Sharma\",\n      \"date\": \"2026-11-23\",\n      \"checkIn\": \"09:15 AM\",\n      \"checkOut\": \"06:10 PM\",\n      \"status\": \"PRESENT\"\n    },\n    {\n      \"id\": 2,\n      \"employeeId\": \"EMP002\",\n      \"employeeName\": \"Priya Singh\",\n      \"date\": \"2026-11-23\",\n      \"checkIn\": \"09:30 AM\",\n      \"checkOut\": \"06:00 PM\",\n      \"status\": \"PRESENT\"\n    },\n    {\n      \"id\": 3,\n      \"employeeId\": \"EMP003\",\n      \"employeeName\": \"Amit Kumar\",\n      \"date\": \"2026-11-23\",\n      \"checkIn\": \"10:15 AM\",\n      \"checkOut\": \"-\",\n      \"status\": \"HALF_DAY\"\n    },\n    {\n      \"id\": 4,\n      \"employeeId\": \"EMP004\",\n      \"employeeName\": \"Neha Verma\",\n      \"date\": \"2026-11-23\",\n      \"checkIn\": \"-\",\n      \"checkOut\": \"-\",\n      \"status\": \"ABSENT\"\n    }\n  ]\n}",
+          "body": "{\n  \"success\": true,\n  \"message\": \"Attendance fetched successfully\",\n  \"data\": {{data 'attendance'}}\n}",
           "latency": 0,
           "statusCode": 200,
           "label": "",
@@ -375,68 +375,6 @@
         {
           "uuid": "3b3f13a5-7993-4141-84cc-a9bee6ac38c1",
           "body": "{\n  \"success\": true,\n  \"message\": \"Attendance added successfully\",\n  \"data\": {\n    \"id\": 5,\n    \"employeeId\": \"{{body 'employeeId'}}\",\n    \"employeeName\": \"{{body 'employeeId'}}\",\n    \"date\": \"{{body 'date'}}\",\n    \"checkIn\": \"{{body 'checkIn'}}\",\n    \"checkOut\": \"{{body 'checkOut'}}\",\n    \"status\": \"{{body 'status'}}\"\n  }\n}",
-          "latency": 0,
-          "statusCode": 201,
-          "label": "",
-          "headers": [],
-          "bodyType": "INLINE",
-          "filePath": "",
-          "databucketID": "",
-          "sendFileAsBody": false,
-          "rules": [],
-          "rulesOperator": "OR",
-          "disableTemplating": false,
-          "fallbackTo404": false,
-          "default": true,
-          "crudKey": "id",
-          "callbacks": []
-        }
-      ],
-      "responseMode": null,
-      "streamingMode": null,
-      "streamingInterval": 0
-    },
-    {
-      "uuid": "8ea81c62-0a79-4fab-b000-c4705b303651",
-      "type": "http",
-      "documentation": "",
-      "method": "get",
-      "endpoint": "requests",
-      "responses": [
-        {
-          "uuid": "b22a237e-f54a-4b02-aceb-9be468b06672",
-          "body": "{\n  \"success\": true,\n  \"message\": \"Requests fetched successfully\",\n  \"data\": []\n}",
-          "latency": 0,
-          "statusCode": 200,
-          "label": "",
-          "headers": [],
-          "bodyType": "INLINE",
-          "filePath": "",
-          "databucketID": "",
-          "sendFileAsBody": false,
-          "rules": [],
-          "rulesOperator": "OR",
-          "disableTemplating": false,
-          "fallbackTo404": false,
-          "default": true,
-          "crudKey": "id",
-          "callbacks": []
-        }
-      ],
-      "responseMode": null,
-      "streamingMode": null,
-      "streamingInterval": 0
-    },
-    {
-      "uuid": "8e28b238-2850-43d6-bbaa-96ba4b5a6362",
-      "type": "http",
-      "documentation": "",
-      "method": "post",
-      "endpoint": "requests",
-      "responses": [
-        {
-          "uuid": "0c911007-6dc9-4d1d-b161-c2794412decb",
-          "body": "{\n  \"success\": true,\n  \"message\": \"Request submitted successfully\",\n  \"data\": {\n    \"id\": \"REQ001\",\n    \"status\": \"PENDING\"\n  }\n}",
           "latency": 0,
           "statusCode": 201,
           "label": "",
@@ -519,6 +457,277 @@
       "responseMode": null,
       "streamingMode": null,
       "streamingInterval": 0
+    },
+    {
+      "uuid": "c01a1200-1564-44ea-8464-c95e96ee17ed",
+      "type": "crud",
+      "documentation": "",
+      "method": "",
+      "endpoint": "requests",
+      "responses": [
+        {
+          "uuid": "0ed23d91-0681-4638-b248-4a860c9ee467",
+          "body": "{}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "X-Total-Count",
+              "value": "{{len (dataRaw 'requests')}}"
+            },
+            {
+              "key": "Access-Control-Expose-Headers",
+              "value": "X-Total-Count"
+            }
+          ],
+          "bodyType": "DATABUCKET",
+          "filePath": "",
+          "databucketID": "zyq9",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "79587931-c240-4d03-82c2-137eb6d4624f",
+      "type": "crud",
+      "documentation": "",
+      "method": "",
+      "endpoint": "employees",
+      "responses": [
+        {
+          "uuid": "477ca698-63ea-4aaa-ba39-25f415c8703f",
+          "body": "{}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "X-Total-Count",
+              "value": "{{len (dataRaw 'employees')}}"
+            },
+            {
+              "key": "Access-Control-Expose-Headers",
+              "value": "X-Total-Count"
+            }
+          ],
+          "bodyType": "DATABUCKET",
+          "filePath": "",
+          "databucketID": "75r6",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "19405bdc-d6ac-4541-bde0-39d7f6b1abd7",
+      "type": "crud",
+      "documentation": "",
+      "method": "",
+      "endpoint": "employee-types",
+      "responses": [
+        {
+          "uuid": "4cd58950-ab74-4729-8e0a-ccddf54a219b",
+          "body": "{}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "Access-Control-Expose-Headers",
+              "value": "X-Total-Count"
+            },
+            {
+              "key": "X-Total-Count",
+              "value": "{{len (dataRaw 'employee-types')}}"
+            }
+          ],
+          "bodyType": "DATABUCKET",
+          "filePath": "",
+          "databucketID": "8bq6",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "1046c2eb-c24b-4cf9-adfb-f60bdc53d434",
+      "type": "crud",
+      "documentation": "",
+      "method": "",
+      "endpoint": "departments",
+      "responses": [
+        {
+          "uuid": "6d4d87bf-85bd-4c0d-b5c9-c9616ec5490e",
+          "body": "{}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "Access-Control-Expose-Headers",
+              "value": "X-Total-Count"
+            },
+            {
+              "key": "X-Total-Count",
+              "value": "{{len (dataRaw 'departments')}}"
+            }
+          ],
+          "bodyType": "DATABUCKET",
+          "filePath": "",
+          "databucketID": "np7i",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "16094a00-730e-48a4-b90d-557cb494e4bf",
+      "type": "crud",
+      "documentation": "",
+      "method": "",
+      "endpoint": "designations",
+      "responses": [
+        {
+          "uuid": "06e2f2a6-cf17-449e-80a6-3e21989afde3",
+          "body": "{}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "Access-Control-Expose-Headers",
+              "value": "X-Total-Count"
+            },
+            {
+              "key": "X-Total-Count",
+              "value": "{{len (dataRaw 'designations')}}"
+            }
+          ],
+          "bodyType": "DATABUCKET",
+          "filePath": "",
+          "databucketID": "1ijb",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "efb7ca74-e76e-474a-aca1-12706e0dbd03",
+      "type": "crud",
+      "documentation": "",
+      "method": "",
+      "endpoint": "attendance",
+      "responses": [
+        {
+          "uuid": "5c14c7d8-de43-4f05-b755-736916c84ff7",
+          "body": "{}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "Access-Control-Expose-Headers",
+              "value": "X-Total-Count"
+            },
+            {
+              "key": "X-Total-Count",
+              "value": "{{len (dataRaw 'attendance')}}"
+            }
+          ],
+          "bodyType": "DATABUCKET",
+          "filePath": "",
+          "databucketID": "tw0u",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
+      "uuid": "07570707-d3ab-4fe5-a2e6-b50384a8194a",
+      "type": "http",
+      "documentation": "",
+      "method": "get",
+      "endpoint": "dashboard/summary",
+      "responses": [
+        {
+          "uuid": "ecddf6a4-0a9b-4c8e-97df-cea9d03e51e8",
+          "body": "{\r\n  \"totalEmployees\": {{len (dataRaw 'employees')}},\r\n  \"employeeTypes\": {{len (dataRaw 'employee-types')}},\r\n  \"departments\": {{len (dataRaw 'departments')}},\r\n  \"myPendingRequests\": {{len (filter (dataRaw 'requests') (object requestedBy=(queryParam 'requestedBy') status='PENDING'))}},\r\n  \"pendingRequests\": {{len (filter (dataRaw 'requests') (object status='PENDING'))}}\r\n}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
     }
   ],
   "rootChildren": [
@@ -556,19 +765,39 @@
     },
     {
       "type": "route",
-      "uuid": "8ea81c62-0a79-4fab-b000-c4705b303651"
-    },
-    {
-      "type": "route",
-      "uuid": "8e28b238-2850-43d6-bbaa-96ba4b5a6362"
-    },
-    {
-      "type": "route",
       "uuid": "303e79ed-d975-4e71-bba9-99de6b5cd75f"
     },
     {
       "type": "route",
       "uuid": "f5d99877-65e8-44aa-bf54-2f4d9dbb8c02"
+    },
+    {
+      "type": "route",
+      "uuid": "c01a1200-1564-44ea-8464-c95e96ee17ed"
+    },
+    {
+      "type": "route",
+      "uuid": "79587931-c240-4d03-82c2-137eb6d4624f"
+    },
+    {
+      "type": "route",
+      "uuid": "19405bdc-d6ac-4541-bde0-39d7f6b1abd7"
+    },
+    {
+      "type": "route",
+      "uuid": "1046c2eb-c24b-4cf9-adfb-f60bdc53d434"
+    },
+    {
+      "type": "route",
+      "uuid": "16094a00-730e-48a4-b90d-557cb494e4bf"
+    },
+    {
+      "type": "route",
+      "uuid": "efb7ca74-e76e-474a-aca1-12706e0dbd03"
+    },
+    {
+      "type": "route",
+      "uuid": "07570707-d3ab-4fe5-a2e6-b50384a8194a"
     }
   ],
   "proxyMode": false,
@@ -614,6 +843,49 @@
       "value": ""
     }
   ],
-  "data": [],
+  "data": [
+    {
+      "uuid": "ebac4590-b8eb-47c3-ae52-837e029af97b",
+      "id": "75r6",
+      "name": "employees",
+      "documentation": "",
+      "value": "\n[\n  {\n    \"id\": 1,\n    \"employeeId\": \"EMP001\",\n    \"firstName\": \"Rahul\",\n    \"lastName\": \"Sharma\",\n    \"email\": \"rahul@example.com\",\n    \"phone\": \"9876543210\",\n    \"department\": \"IT\",\n    \"designation\": \"Frontend Developer\",\n    \"employeeType\": \"Permanent\",\n    \"joiningDate\": \"2025-01-15\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 2,\n    \"employeeId\": \"EMP002\",\n    \"firstName\": \"Priya\",\n    \"lastName\": \"Singh\",\n    \"email\": \"priya@example.com\",\n    \"phone\": \"9876543211\",\n    \"department\": \"HR\",\n    \"designation\": \"HR Executive\",\n    \"employeeType\": \"Contract\",\n    \"joiningDate\": \"2025-03-10\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 3,\n    \"employeeId\": \"EMP003\",\n    \"firstName\": \"Sumit\",\n    \"lastName\": \"Kumar\",\n    \"email\": \"sumit@example.com\",\n    \"phone\": \"9876543212\",\n    \"department\": \"Finance\",\n    \"designation\": \"Accountant\",\n    \"employeeType\": \"Permanent\",\n    \"joiningDate\": \"2024-11-20\",\n    \"status\": \"INACTIVE\"\n  }\n]\n"
+    },
+    {
+      "uuid": "c0ff2af8-a663-4a33-9756-cb1a39ea2aea",
+      "id": "8bq6",
+      "name": "employee-types",
+      "documentation": "",
+      "value": "\n[\n  {\n    \"id\": 1,\n    \"typeCode\": \"ET001\",\n    \"typeName\": \"Permanent\",\n    \"description\": \"Full-time permanent employees\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 2,\n    \"typeCode\": \"ET002\",\n    \"typeName\": \"Contract\",\n    \"description\": \"Employees hired for a fixed period\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 3,\n    \"typeCode\": \"ET003\",\n    \"typeName\": \"Intern\",\n    \"description\": \"Employees working as interns\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 4,\n    \"typeCode\": \"ET004\",\n    \"typeName\": \"Part-Time\",\n    \"description\": \"Employees working for limited hours\",\n    \"status\": \"INACTIVE\"\n  }\n]\n"
+    },
+    {
+      "uuid": "19fdd7ce-dd73-4a7c-9b36-99790323d401",
+      "id": "np7i",
+      "name": "departments",
+      "documentation": "",
+      "value": "[\n  {\n    \"id\": 1,\n    \"departmentCode\": \"D001\",\n    \"departmentName\": \"Information Technology\",\n    \"description\": \"IT and software development\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 2,\n    \"departmentCode\": \"D002\",\n    \"departmentName\": \"Human Resources\",\n    \"description\": \"HR management and recruitment\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 3,\n    \"departmentCode\": \"D003\",\n    \"departmentName\": \"Finance\",\n    \"description\": \"Finance and accounting\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 4,\n    \"departmentCode\": \"D004\",\n    \"departmentName\": \"Marketing\",\n    \"description\": \"Marketing and promotion\",\n    \"status\": \"INACTIVE\"\n  }\n]"
+    },
+    {
+      "uuid": "e7ffc965-1a5e-41a0-8408-7e27c21bc429",
+      "id": "1ijb",
+      "name": "designations",
+      "documentation": "",
+      "value": "[\n  {\n    \"id\": 1,\n    \"designationCode\": \"DS001\",\n    \"designationName\": \"Frontend Developer\",\n    \"department\": \"Information Technology\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 2,\n    \"designationCode\": \"DS002\",\n    \"designationName\": \"Backend Developer\",\n    \"department\": \"Information Technology\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 3,\n    \"designationCode\": \"DS003\",\n    \"designationName\": \"HR Executive\",\n    \"department\": \"Human Resources\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 4,\n    \"designationCode\": \"DS004\",\n    \"designationName\": \"Accountant\",\n    \"department\": \"Finance\",\n    \"status\": \"ACTIVE\"\n  },\n  {\n    \"id\": 5,\n    \"designationCode\": \"DS005\",\n    \"designationName\": \"Marketing Manager\",\n    \"department\": \"Marketing\",\n    \"status\": \"INACTIVE\"\n  }\n]"
+    },
+    {
+      "uuid": "184e6ce0-6184-473a-ba6b-9de5526bd07f",
+      "id": "tw0u",
+      "name": "attendance",
+      "documentation": "",
+      "value": "[\n  {\n    \"id\": 1,\n    \"employeeId\": \"EMP001\",\n    \"employeeName\": \"Rahul Sharma\",\n    \"date\": \"2026-11-23\",\n    \"checkIn\": \"09:15 AM\",\n    \"checkOut\": \"06:10 PM\",\n    \"status\": \"PRESENT\"\n  },\n  {\n    \"id\": 2,\n    \"employeeId\": \"EMP002\",\n    \"employeeName\": \"Priya Singh\",\n    \"date\": \"2026-11-23\",\n    \"checkIn\": \"09:30 AM\",\n    \"checkOut\": \"06:00 PM\",\n    \"status\": \"PRESENT\"\n  },\n  {\n    \"id\": 3,\n    \"employeeId\": \"EMP003\",\n    \"employeeName\": \"Sumit Kumar\",\n    \"date\": \"2026-11-23\",\n    \"checkIn\": \"10:15 AM\",\n    \"checkOut\": \"06:00 PM\",\n    \"status\": \"HALF_DAY\"\n  },\n  {\n    \"id\": 4,\n    \"employeeId\": \"EMP004\",\n    \"employeeName\": \"Neha Verma\",\n    \"date\": \"2026-11-23\",\n    \"checkIn\": \"10:35 AM\",\n    \"checkOut\": \"06:00 PM\",\n    \"status\": \"ABSENT\"\n  }\n]"
+    },
+    {
+      "uuid": "2240ab60-014d-4715-b9e2-c98b93427ae7",
+      "id": "zyq9",
+      "name": "requests",
+      "documentation": "",
+      "value": "[\n]"
+    }
+  ],
   "callbacks": []
 }

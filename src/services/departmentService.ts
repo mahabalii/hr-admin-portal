@@ -1,6 +1,9 @@
-
 import api from "./api";
-import { applyApprovedRequestToRecords } from "../utils/requestStorage";
+import {
+  fetchPaginated,
+  clearModuleCache,
+  type PaginatedResponse,
+} from "./paginationHelper";
 
 // Department ka data structure
 export interface Department {
@@ -18,12 +21,33 @@ export interface DepartmentResponse {
   data: Department[];
 }
 
-// Departments fetch karne ki API
+// Clear cached pages for departments
+export const clearDepartmentsCache = () => {
+  clearModuleCache("/departments");
+};
+
+// Fetch all departments (for dropdowns in Designations / Employees)
 export const getDepartments = async (): Promise<DepartmentResponse> => {
-  const response = await api.get<DepartmentResponse>("/departments");
+  const response = await api.get<Department[] | DepartmentResponse>(
+    "/departments"
+  );
+
+  const list = Array.isArray(response.data)
+    ? response.data
+    : response.data?.data ?? [];
 
   return {
-    ...response.data,
-    data: applyApprovedRequestToRecords("DEPARTMENTS", response.data.data || []),
+    success: true,
+    message: "Departments fetched successfully",
+    data: list,
   };
+};
+
+// Fetch paginated & cached departments from Mockoon CRUD route
+export const getPaginatedDepartments = (
+  page: number,
+  limit: number,
+  search?: string
+): Promise<PaginatedResponse<Department>> => {
+  return fetchPaginated<Department>("/departments", page, limit, { search });
 };

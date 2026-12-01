@@ -1,23 +1,30 @@
-
-import { useState } from "react";
+import { useState, useContext } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { Menu, X } from "lucide-react";
+import { Menu, X, Sun, Moon } from "lucide-react";
+import { Avatar } from "@astryxdesign/core/Avatar";
 
 import type { RootState, AppDispatch } from "../../store/store";
 import { clearUser } from "../../store/slices/authSlice";
 
 import Sidebar from "./Sidebar";
+import { ThemeContext } from "../../context/ThemeContext";
 
 function DashboardLayout() {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
 
+  const themeContext = useContext(ThemeContext);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const user = useSelector(
-    (state: RootState) => state.auth.user
-  );
+  const user = useSelector((state: RootState) => state.auth.user);
+
+  if (!themeContext) {
+    throw new Error("ThemeProvider is missing");
+  }
+
+  const { theme, toggleTheme } = themeContext;
 
   const handleLogout = () => {
     dispatch(clearUser());
@@ -27,7 +34,6 @@ function DashboardLayout() {
 
   return (
     <div className="dashboard-layout">
-
       {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
@@ -48,12 +54,9 @@ function DashboardLayout() {
 
       {/* Main Section */}
       <div className="main-section">
-
         {/* Header */}
         <header className="dashboard-header">
-
           <div className="header-left">
-
             <button
               className="menu-toggle"
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -63,29 +66,44 @@ function DashboardLayout() {
             </button>
 
             <h2>HR Admin Portal</h2>
-
           </div>
 
           <div className="user-info">
-
-            <div>
-              <p>{user?.name}</p>
-              <span>{user?.role}</span>
-            </div>
-
-            <button onClick={handleLogout}>
-              Logout
+            {/* Theme Toggle */}
+            <button
+              className="theme-toggle"
+              onClick={toggleTheme}
+              aria-label={
+                theme === "light"
+                  ? "Switch to dark mode"
+                  : "Switch to light mode"
+              }
+              title={
+                theme === "light"
+                  ? "Switch to Dark Mode"
+                  : "Switch to Light Mode"
+              }
+            >
+              {theme === "light" ? <Moon size={20} /> : <Sun size={20} />}
             </button>
 
-          </div>
+            {/* User Avatar + Info */}
+            <div className="user-profile">
+              <Avatar name={user?.name} size="md" />
+              <div>
+                <p>{user?.name}</p>
+                <span>{user?.role}</span>
+              </div>
+            </div>
 
+            <button onClick={handleLogout}>Logout</button>
+          </div>
         </header>
 
         {/* Dynamic Page Content */}
         <main className="dashboard-content">
           <Outlet />
         </main>
-
       </div>
     </div>
   );

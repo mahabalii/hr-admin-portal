@@ -1,6 +1,9 @@
-
 import api from "./api";
-import { applyApprovedRequestToRecords } from "../utils/requestStorage";
+import {
+  fetchPaginated,
+  clearModuleCache,
+  type PaginatedResponse,
+} from "./paginationHelper";
 
 // Designation data structure
 export interface Designation {
@@ -18,12 +21,33 @@ export interface DesignationResponse {
   data: Designation[];
 }
 
-// Fetch designations from API
+// Clear cached pages for designations
+export const clearDesignationsCache = () => {
+  clearModuleCache("/designations");
+};
+
+// Fetch all designations (for dropdowns in other modules like Employees)
 export const getDesignations = async (): Promise<DesignationResponse> => {
-  const response = await api.get<DesignationResponse>("/designations");
+  const response = await api.get<Designation[] | DesignationResponse>(
+    "/designations"
+  );
+
+  const list = Array.isArray(response.data)
+    ? response.data
+    : response.data?.data ?? [];
 
   return {
-    ...response.data,
-    data: applyApprovedRequestToRecords("DESIGNATIONS", response.data.data || []),
+    success: true,
+    message: "Designations fetched successfully",
+    data: list,
   };
+};
+
+// Fetch paginated & cached designations from Mockoon CRUD route
+export const getPaginatedDesignations = (
+  page: number,
+  limit: number,
+  search?: string
+): Promise<PaginatedResponse<Designation>> => {
+  return fetchPaginated<Designation>("/designations", page, limit, { search });
 };

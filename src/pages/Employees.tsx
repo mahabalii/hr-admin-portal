@@ -1,4 +1,3 @@
-
 import { useEffect, useState, type FormEvent } from "react";
 import { useSelector } from "react-redux";
 import { Search, Users, Plus, Pencil, Trash2, X } from "lucide-react";
@@ -6,14 +5,29 @@ import { toast } from "react-toastify";
 import { confirmDelete } from "../utils/confirmDelete";
 
 import type { RootState } from "../store/store";
-import { getEmployees, type Employee } from "../services/employeeService";
-import { getDepartments, type Department } from "../services/departmentService";
-import { getDesignations, type Designation } from "../services/designationService";
-import { getEmployeeTypes, type EmployeeType } from "../services/employeeTypeService";
-import { submitAndStoreRequest } from "../utils/requestStorage";
+import {
+  getEmployees,
+  getPaginatedEmployees,
+  type Employee,
+} from "../services/employeeService";
+import {
+  getDepartments,
+  type Department,
+} from "../services/departmentService";
+import {
+  getDesignations,
+  type Designation,
+} from "../services/designationService";
+import {
+  getEmployeeTypes,
+  type EmployeeType,
+} from "../services/employeeTypeService";
+import { submitRequest } from "../services/requestService";
+import AstryxDatePicker from "../components/AstryxDatePicker";
 
 type EmployeeAction = "CREATE" | "UPDATE" | "DELETE";
 type EmployeeForm = Omit<Employee, "id">;
+type FieldErrors = Record<string, string>;
 
 const ITEMS_PER_PAGE = 5;
 
@@ -30,20 +44,55 @@ const emptyForm: EmployeeForm = {
   status: "ACTIVE",
 };
 
-function generateEmployeeId(employees: Employee[]) {
-  const highestId = employees.reduce((max, employee) => {
-    const number = Number(employee.employeeId.replace(/^EMP[-_]?/i, ""));
-    return Number.isNaN(number) ? max : Math.max(max, number);
-  }, 0);
+const getTodayDate = (): string => {
+  const today = new Date();
 
-  return `EMP${String(highestId + 1).padStart(3, "0")}`;
-}
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(today.getDate()).padStart(2, "0")}`;
+};
+
+// Email validation
+const validateEmail = (email: string): string => {
+  const value = email.trim();
+
+  if (!value) {
+    return "Email is required.";
+  }
+
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+  if (!emailRegex.test(value)) {
+    return "Please enter a valid email address.";
+  }
+
+  return "";
+};
+
+// Indian mobile number validation
+const validatePhone = (phone: string): string => {
+  if (!phone.trim()) {
+    return "Mobile number is required.";
+  }
+
+  if (!/^\d+$/.test(phone)) {
+    return "Mobile number must contain only digits.";
+  }
+
+  if (!/^[6-9]\d{9}$/.test(phone)) {
+    return "Please enter a valid 10-digit mobile number.";
+  }
+
+  return "";
+};
 
 function Employees() {
   const user = useSelector((state: RootState) => state.auth.user);
   const isMaker = user?.role === "MAKER";
 
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [designations, setDesignations] = useState<Designation[]>([]);
   const [employeeTypes, setEmployeeTypes] = useState<EmployeeType[]>([]);
@@ -56,24 +105,20 @@ function Employees() {
 
   const [showForm, setShowForm] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
-  const [requestAction, setRequestAction] = useState<EmployeeAction>("CREATE");
-  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
-  const [employeeForm, setEmployeeForm] = useState<EmployeeForm>(emptyForm);
+  const [requestAction, setRequestAction] =
+    useState<EmployeeAction>("CREATE");
 
+  const [selectedEmployee, setSelectedEmployee] =
+    useState<Employee | null>(null);
+
+  const [employeeForm, setEmployeeForm] =
+    useState<EmployeeForm>(emptyForm);
+
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+
+  // Fetch dropdown data once on mount
   useEffect(() => {
-    const fetchEmployees = async () => {
-      try {
-        setLoading(true);
-        setError("");
-        const response = await getEmployees();
-        setEmployees(response.data || []);
-      } catch (err) {
-        console.error("Employee API Error:", err);
-        setError("Unable to load employees. Please try again.");
-      } finally {
-        setLoading(false);
-      }
-    };
+    let cancelled = false;
 
     const fetchDropdownData = async () => {
       try {
@@ -86,78 +131,216 @@ function Employees() {
             getEmployeeTypes(),
           ]);
 
-        setDepartments(departmentRes.data || []);
-        setDesignations(designationRes.data || []);
-        setEmployeeTypes(employeeTypeRes.data || []);
+        if (!cancelled) {
+          setDepartments(
+            Array.isArray(departmentRes?.data) ? departmentRes.data : []
+          );
+          setDesignations(
+            Array.isArray(designationRes?.data) ? designationRes.data : []
+          );
+          setEmployeeTypes(
+            Array.isArray(employeeTypeRes?.data) ? employeeTypeRes.data : []
+          );
+        }
       } catch (err) {
         console.error("Dropdown API Error:", err);
-        toast.error("Unable to load form dropdown data.");
+        if (!cancelled) {
+          toast.error("Unable to load form dropdown data.");
+        }
       } finally {
-        setDropdownLoading(false);
+        if (!cancelled) setDropdownLoading(false);
       }
     };
 
-    fetchEmployees();
-    fetchDropdownData();
+    void fetchDropdownData();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const filteredEmployees = employees.filter((employee) =>
-    `${employee.employeeId} ${employee.firstName} ${employee.lastName} ${employee.email} ${employee.department}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
+  // Fetch server-side paginated + cached employees
+  useEffect(() => {
+    let cancelled = false;
 
-  const totalPages = Math.ceil(filteredEmployees.length / ITEMS_PER_PAGE);
+    const fetchEmployeesPage = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await getPaginatedEmployees(
+          currentPage,
+          ITEMS_PER_PAGE,
+          search
+        );
+
+        if (!cancelled) {
+          const items = Array.isArray(response.data) ? response.data : [];
+          setEmployees(items);
+
+          const effectiveTotal =
+            search.trim() &&
+            items.length < ITEMS_PER_PAGE &&
+            currentPage === 1
+              ? items.length
+              : response.total;
+
+          setTotalRecords(effectiveTotal);
+        }
+      } catch (err) {
+        console.error("Employee API Error:", err);
+        if (!cancelled) {
+          setError("Unable to load employees. Please try again.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void fetchEmployeesPage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, search]);
+
+  // Pagination
+  const totalPages = Math.ceil(totalRecords / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const currentEmployees = filteredEmployees.slice(
-    startIndex,
-    startIndex + ITEMS_PER_PAGE
-  );
 
+  // Validate individual fields
+  const validateField = (
+    field: keyof EmployeeForm,
+    value: string
+  ): string => {
+    switch (field) {
+      case "firstName":
+        return value.trim() ? "" : "First name is required.";
+
+      case "lastName":
+        return value.trim() ? "" : "Last name is required.";
+
+      case "email":
+        return validateEmail(value);
+
+      case "phone":
+        return validatePhone(value);
+
+      case "department":
+        return value ? "" : "Please select a department.";
+
+      case "designation":
+        return value ? "" : "Please select a designation.";
+
+      case "employeeType":
+        return value ? "" : "Please select an employee type.";
+
+      case "joiningDate":
+        if (!value) {
+          return "Joining date is required.";
+        }
+
+        if (requestAction === "CREATE" && value < getTodayDate()) {
+          return "Back-date joining is not allowed.";
+        }
+
+        return "";
+
+      default:
+        return "";
+    }
+  };
+
+  // Validate all mandatory fields together
+  const validateForm = (): FieldErrors => {
+    const errors: FieldErrors = {};
+
+    const requiredFields: (keyof EmployeeForm)[] = [
+      "firstName",
+      "lastName",
+      "email",
+      "phone",
+      "department",
+      "designation",
+      "employeeType",
+      "joiningDate",
+    ];
+
+    requiredFields.forEach((field) => {
+      const message = validateField(field, employeeForm[field]);
+
+      if (message) {
+        errors[field] = message;
+      }
+    });
+
+    return errors;
+  };
+
+  // Open Add Employee form
   const handleAdd = () => {
     setRequestAction("CREATE");
     setSelectedEmployee(null);
-    setEmployeeForm({
-      ...emptyForm,
-      employeeId: generateEmployeeId(employees),
-    });
+    setEmployeeForm(emptyForm);
+    setFieldErrors({});
     setShowForm(true);
   };
 
+  // Open Edit Employee form
   const handleEdit = (employee: Employee) => {
     const employeeData: EmployeeForm = {
-      employeeId: employee.employeeId,
-      firstName: employee.firstName,
-      lastName: employee.lastName,
-      email: employee.email,
-      phone: employee.phone.replace(/^\+91/, "").replace(/\D/g, "").slice(0, 10),
-      department: employee.department,
-      designation: employee.designation,
-      employeeType: employee.employeeType,
-      joiningDate: employee.joiningDate,
-      status: employee.status,
+      employeeId: employee.employeeId ?? "",
+      firstName: employee.firstName ?? "",
+      lastName: employee.lastName ?? "",
+      email: employee.email ?? "",
+      phone: String(employee.phone ?? "")
+        .replace(/^\+91/, "")
+        .replace(/\D/g, "")
+        .slice(0, 10),
+      department: employee.department ?? "",
+      designation: employee.designation ?? "",
+      employeeType: employee.employeeType ?? "",
+      joiningDate: employee.joiningDate ?? "",
+      status: employee.status ?? "ACTIVE",
     };
 
     setRequestAction("UPDATE");
     setSelectedEmployee(employee);
     setEmployeeForm(employeeData);
+    setFieldErrors({});
     setShowForm(true);
   };
 
+  // Close form
   const closeForm = () => {
     setShowForm(false);
     setSelectedEmployee(null);
     setEmployeeForm(emptyForm);
+    setFieldErrors({});
     setRequestAction("CREATE");
   };
 
-  const handleInputChange = (field: keyof EmployeeForm, value: string) => {
+  // Handle normal input changes
+  const handleInputChange = (
+    field: keyof EmployeeForm,
+    value: string
+  ) => {
     setEmployeeForm((previous) => ({
       ...previous,
       [field]: value,
     }));
+
+    setFieldErrors((previous) => {
+      if (!previous[field]) return previous;
+
+      return {
+        ...previous,
+        [field]: validateField(field, value),
+      };
+    });
   };
 
+  // Handle mobile number changes
   const handlePhoneChange = (value: string) => {
     const digits = value.replace(/\D/g, "").slice(0, 10);
 
@@ -165,36 +348,71 @@ function Employees() {
       ...previous,
       phone: digits,
     }));
+
+    setFieldErrors((previous) => {
+      if (!previous.phone) return previous;
+
+      return {
+        ...previous,
+        phone: validatePhone(digits),
+      };
+    });
   };
 
-  const handleSubmitRequest = async (event: FormEvent<HTMLFormElement>) => {
+  // Submit Create / Update request
+  const handleSubmitRequest = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
+
     if (!user) return;
 
-    if (!/^\d{10}$/.test(employeeForm.phone)) {
-      toast.error("Please enter a valid 10 digit phone number.");
+    const errors = validateForm();
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      toast.error("Please correct all highlighted fields.");
       return;
     }
 
-    const duplicateId = employees.some(
-      (employee) =>
-        employee.employeeId.toLowerCase() ===
-          employeeForm.employeeId.trim().toLowerCase() &&
-        employee.id !== selectedEmployee?.id
-    );
-
-    if (duplicateId) {
-      toast.error("This Employee ID already exists.");
+    if (
+      requestAction === "CREATE" &&
+      employeeForm.joiningDate < getTodayDate()
+    ) {
+      toast.error("Back-date joining is not allowed.");
       return;
     }
 
     try {
       setFormLoading(true);
 
+      // Duplicate employee ID check across all records
+      if (employeeForm.employeeId.trim() !== "") {
+        const allEmployeesRes = await getEmployees();
+        const allEmployees = Array.isArray(allEmployeesRes?.data)
+          ? allEmployeesRes.data
+          : employees;
+
+        const duplicateId = allEmployees.some(
+          (employee) =>
+            String(employee.employeeId ?? "").toLowerCase() ===
+              employeeForm.employeeId.trim().toLowerCase() &&
+            employee.id !== selectedEmployee?.id
+        );
+
+        if (duplicateId) {
+          toast.error("This Employee ID already exists.");
+          return;
+        }
+      }
+
+      const { employeeId, ...employeeDetails } = employeeForm;
+
       const payload = {
         module: "EMPLOYEES",
         action: requestAction,
         requestedBy: user.username,
+
         ...(requestAction === "UPDATE" && selectedEmployee
           ? {
               recordId: selectedEmployee.id,
@@ -212,13 +430,15 @@ function Employees() {
               },
             }
           : {}),
+
         newData: {
-          ...employeeForm,
+          ...(requestAction === "UPDATE" ? { employeeId } : {}),
+          ...employeeDetails,
           phone: `+91${employeeForm.phone}`,
         },
       };
 
-      await submitAndStoreRequest(payload);
+      await submitRequest(payload);
 
       toast.success(
         requestAction === "CREATE"
@@ -235,12 +455,14 @@ function Employees() {
     }
   };
 
+  // Submit Delete request
   const handleDelete = async (employee: Employee) => {
     if (!user) return;
 
     const confirmed = await confirmDelete(
       `Submit a removal request for ${employee.firstName} ${employee.lastName}?`
     );
+
     if (!confirmed) return;
 
     try {
@@ -263,7 +485,7 @@ function Employees() {
         },
       };
 
-      await submitAndStoreRequest(payload);
+      await submitRequest(payload);
       toast.success("Employee removal request submitted!");
     } catch (err) {
       console.error("Employee removal error:", err);
@@ -271,16 +493,20 @@ function Employees() {
     }
   };
 
-  if (!user) return <p>Please login to continue.</p>;
+  if (!user) {
+    return <p>Please login to continue.</p>;
+  }
 
   const activeDepartments = departments.filter(
     (item) => item.status === "ACTIVE"
   );
+
   const activeDesignations = designations.filter(
     (item) =>
       item.status === "ACTIVE" &&
       item.department === employeeForm.department
   );
+
   const activeEmployeeTypes = employeeTypes.filter(
     (item) => item.status === "ACTIVE"
   );
@@ -315,6 +541,7 @@ function Employees() {
 
   return (
     <div className="employees-page">
+      {/* Page Heading */}
       <div className="employees-heading">
         <div>
           <h1>Employees</h1>
@@ -333,9 +560,11 @@ function Employees() {
         )}
       </div>
 
+      {/* Search and Count */}
       <div className="employees-toolbar">
         <div className="employee-search">
           <Search size={18} />
+
           <input
             type="text"
             placeholder="Search employees..."
@@ -349,10 +578,11 @@ function Employees() {
 
         <div className="employee-count">
           <Users size={18} />
-          <span>{filteredEmployees.length} Employees</span>
+          <span>{totalRecords} Employees</span>
         </div>
       </div>
 
+      {/* Employee Table */}
       <div className="employees-table-wrapper">
         {loading ? (
           <p className="table-message">Loading employees...</p>
@@ -373,17 +603,23 @@ function Employees() {
                 {isMaker && <th>Actions</th>}
               </tr>
             </thead>
+
             <tbody>
-              {currentEmployees.length > 0 ? (
-                currentEmployees.map((employee) => (
+              {employees.length > 0 ? (
+                employees.map((employee) => (
                   <tr key={employee.id}>
                     <td>{employee.employeeId}</td>
-                    <td>{employee.firstName} {employee.lastName}</td>
+
+                    <td>
+                      {employee.firstName} {employee.lastName}
+                    </td>
+
                     <td>{employee.email}</td>
                     <td>{employee.phone}</td>
                     <td>{employee.department}</td>
                     <td>{employee.designation}</td>
                     <td>{employee.employeeType}</td>
+
                     <td>
                       <span
                         className={`employee-status ${
@@ -395,6 +631,7 @@ function Employees() {
                         {employee.status}
                       </span>
                     </td>
+
                     {isMaker && (
                       <td>
                         <div className="employee-actions">
@@ -405,10 +642,11 @@ function Employees() {
                           >
                             <Pencil size={16} />
                           </button>
+
                           <button
                             className="employee-delete-btn"
                             title="Remove employee"
-                            onClick={() => handleDelete(employee)}
+                            onClick={() => void handleDelete(employee)}
                           >
                             <Trash2 size={16} />
                           </button>
@@ -429,14 +667,15 @@ function Employees() {
         )}
       </div>
 
+      {/* Pagination */}
       {!loading && !error && (
         <div className="employees-pagination">
           <span>
-            Showing {filteredEmployees.length === 0 ? 0 : startIndex + 1}
+            Showing {employees.length === 0 ? 0 : startIndex + 1}
             {" - "}
-            {Math.min(startIndex + ITEMS_PER_PAGE, filteredEmployees.length)}
+            {startIndex + employees.length}
             {" of "}
-            {filteredEmployees.length}
+            {totalRecords}
           </span>
 
           <div>
@@ -446,7 +685,11 @@ function Employees() {
             >
               Previous
             </button>
-            <span>{currentPage} / {Math.max(totalPages, 1)}</span>
+
+            <span>
+              {currentPage} / {Math.max(totalPages, 1)}
+            </span>
+
             <button
               disabled={currentPage >= totalPages || totalPages === 0}
               onClick={() => setCurrentPage((page) => page + 1)}
@@ -457,14 +700,18 @@ function Employees() {
         </div>
       )}
 
+      {/* Add / Edit Employee Modal */}
       {showForm && (
         <div className="employee-modal-overlay">
           <div className="employee-modal">
             <div className="employee-modal-header">
               <div>
                 <h2>
-                  {requestAction === "CREATE" ? "Add Employee" : "Update Employee"}
+                  {requestAction === "CREATE"
+                    ? "Add Employee"
+                    : "Update Employee"}
                 </h2>
+
                 <p>This request will be sent to Checker for approval.</p>
               </div>
 
@@ -477,145 +724,247 @@ function Employees() {
               </button>
             </div>
 
-            <form className="employee-modal-form" onSubmit={handleSubmitRequest}>
+            <form
+              className="employee-modal-form"
+              onSubmit={handleSubmitRequest}
+              noValidate
+            >
               <div className="employee-modal-grid">
+                {/* First Name */}
                 <div className="employee-form-field">
-                  <label>Employee ID</label>
-                  <input value={employeeForm.employeeId} readOnly />
-                  <small>Automatically generated</small>
-                </div>
+                  <label>
+                    First Name <span className="required-star">*</span>
+                  </label>
 
-                <div className="employee-form-field">
-                  <label>First Name</label>
                   <input
-                    required
                     value={employeeForm.firstName}
                     onChange={(event) =>
                       handleInputChange("firstName", event.target.value)
                     }
                     placeholder="First name"
+                    aria-invalid={Boolean(fieldErrors.firstName)}
                   />
+
+                  {fieldErrors.firstName && (
+                    <small className="field-error">
+                      {fieldErrors.firstName}
+                    </small>
+                  )}
                 </div>
 
+                {/* Last Name */}
                 <div className="employee-form-field">
-                  <label>Last Name</label>
+                  <label>
+                    Last Name <span className="required-star">*</span>
+                  </label>
+
                   <input
-                    required
                     value={employeeForm.lastName}
                     onChange={(event) =>
                       handleInputChange("lastName", event.target.value)
                     }
                     placeholder="Last name"
+                    aria-invalid={Boolean(fieldErrors.lastName)}
                   />
+
+                  {fieldErrors.lastName && (
+                    <small className="field-error">
+                      {fieldErrors.lastName}
+                    </small>
+                  )}
                 </div>
 
+                {/* Email */}
                 <div className="employee-form-field">
-                  <label>Email</label>
+                  <label>
+                    Email <span className="required-star">*</span>
+                  </label>
+
                   <input
-                    type="email"
-                    required
+                    type="text"
                     value={employeeForm.email}
                     onChange={(event) =>
                       handleInputChange("email", event.target.value)
                     }
                     placeholder="employee@example.com"
+                    autoComplete="email"
+                    aria-invalid={Boolean(fieldErrors.email)}
                   />
+
+                  {fieldErrors.email && (
+                    <small className="field-error">{fieldErrors.email}</small>
+                  )}
                 </div>
 
+                {/* Phone */}
                 <div className="employee-form-field">
-                  <label>Phone</label>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <label>
+                    Phone <span className="required-star">*</span>
+                  </label>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                    }}
+                  >
                     <span>+91</span>
+
                     <input
-                      type="tel"
-                      required
+                      type="text"
                       maxLength={10}
                       inputMode="numeric"
-                      pattern="[0-9]{10}"
                       value={employeeForm.phone}
                       onChange={(event) =>
                         handlePhoneChange(event.target.value)
                       }
                       placeholder="10 digit mobile number"
+                      autoComplete="tel-national"
+                      aria-invalid={Boolean(fieldErrors.phone)}
                     />
                   </div>
+
+                  {fieldErrors.phone && (
+                    <small className="field-error">{fieldErrors.phone}</small>
+                  )}
                 </div>
 
+                {/* Department */}
                 <div className="employee-form-field">
-                  <label>Department</label>
+                  <label>
+                    Department <span className="required-star">*</span>
+                  </label>
+
                   <select
-                    required
                     value={employeeForm.department}
                     disabled={dropdownLoading}
                     onChange={(event) => {
+                      const value = event.target.value;
+
                       setEmployeeForm((previous) => ({
                         ...previous,
-                        department: event.target.value,
+                        department: value,
+                        designation: "",
+                      }));
+
+                      setFieldErrors((previous) => ({
+                        ...previous,
+                        department: "",
                         designation: "",
                       }));
                     }}
+                    aria-invalid={Boolean(fieldErrors.department)}
                   >
                     <option value="">Select Department</option>
+
                     {availableDepartments.map((item) => (
                       <option key={item.id} value={item.departmentName}>
                         {item.departmentName}
                       </option>
                     ))}
                   </select>
+
+                  {fieldErrors.department && (
+                    <small className="field-error">
+                      {fieldErrors.department}
+                    </small>
+                  )}
                 </div>
 
+                {/* Designation */}
                 <div className="employee-form-field">
-                  <label>Designation</label>
+                  <label>
+                    Designation <span className="required-star">*</span>
+                  </label>
+
                   <select
-                    required
                     value={employeeForm.designation}
                     disabled={dropdownLoading || !employeeForm.department}
                     onChange={(event) =>
                       handleInputChange("designation", event.target.value)
                     }
+                    aria-invalid={Boolean(fieldErrors.designation)}
                   >
                     <option value="">Select Designation</option>
+
                     {availableDesignations.map((item) => (
                       <option key={item.id} value={item.designationName}>
                         {item.designationName}
                       </option>
                     ))}
                   </select>
+
+                  {fieldErrors.designation && (
+                    <small className="field-error">
+                      {fieldErrors.designation}
+                    </small>
+                  )}
                 </div>
 
+                {/* Employee Type */}
                 <div className="employee-form-field">
-                  <label>Employee Type</label>
+                  <label>
+                    Employee Type <span className="required-star">*</span>
+                  </label>
+
                   <select
-                    required
                     value={employeeForm.employeeType}
                     disabled={dropdownLoading}
                     onChange={(event) =>
                       handleInputChange("employeeType", event.target.value)
                     }
+                    aria-invalid={Boolean(fieldErrors.employeeType)}
                   >
                     <option value="">Select Employee Type</option>
+
                     {availableEmployeeTypes.map((item) => (
                       <option key={item.id} value={item.typeName}>
                         {item.typeName}
                       </option>
                     ))}
                   </select>
+
+                  {fieldErrors.employeeType && (
+                    <small className="field-error">
+                      {fieldErrors.employeeType}
+                    </small>
+                  )}
                 </div>
 
+                {/* Joining Date */}
                 <div className="employee-form-field">
-                  <label>Joining Date</label>
-                  <input
-                    type="date"
-                    required
+                  <label>
+                    Joining Date <span className="required-star">*</span>
+                  </label>
+
+                  <AstryxDatePicker
                     value={employeeForm.joiningDate}
-                    onChange={(event) =>
-                      handleInputChange("joiningDate", event.target.value)
-                    }
+                    min={requestAction === "CREATE" ? getTodayDate() : undefined}
+                    hasError={Boolean(fieldErrors.joiningDate)}
+                    placeholder="Select joining date"
+                    placement="top"
+                    onChange={(date) => handleInputChange("joiningDate", date)}
                   />
+
+                  {fieldErrors.joiningDate && (
+                    <small className="field-error">
+                      {fieldErrors.joiningDate}
+                    </small>
+                  )}
+
+                  {requestAction === "CREATE" && (
+                    <small>
+                      Back-date joining is not allowed. Today or a future date
+                      is allowed.
+                    </small>
+                  )}
                 </div>
 
+                {/* Optional Status */}
                 <div className="employee-form-field">
                   <label>Status</label>
+
                   <select
                     value={employeeForm.status}
                     onChange={(event) =>
@@ -628,6 +977,7 @@ function Employees() {
                 </div>
               </div>
 
+              {/* Form Actions */}
               <div className="employee-modal-actions">
                 <button
                   type="button"

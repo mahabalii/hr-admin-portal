@@ -1,13 +1,12 @@
-
 import api from "./api";
 
-// Request ke possible actions
 export type RequestAction = "CREATE" | "UPDATE" | "DELETE";
 
-// Request status
-export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type RequestStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED";
 
-// Single maker-checker request ka structure
 export interface MakerRequest {
   id: string;
   module: string;
@@ -23,21 +22,25 @@ export interface MakerRequest {
   reviewedBy?: string;
 }
 
-// GET API response
 export interface RequestsResponse {
   success: boolean;
   message: string;
   data: MakerRequest[];
 }
 
-// POST API response
+export interface PaginatedRequestsResponse {
+  success: boolean;
+  message: string;
+  data: MakerRequest[];
+  total: number;
+}
+
 export interface SingleRequestResponse {
   success: boolean;
   message: string;
   data: MakerRequest;
 }
 
-// Request submit karne ka payload
 export interface SubmitRequestPayload {
   module: string;
   action: RequestAction;
@@ -47,39 +50,104 @@ export interface SubmitRequestPayload {
   requestedBy: string;
 }
 
-// Checker ke remarks
 export interface ReviewRequestPayload {
   remarks: string;
 }
 
-// Saari requests fetch karna
-export const getRequests = async (): Promise<RequestsResponse> => {
-  const response = await api.get<RequestsResponse>("/requests");
-  return response.data;
+// In-memory cache for paginated requests
+const paginatedRequestsCache = new Map<string, PaginatedRequestsResponse>();
+
+export const clearRequestsCache = () => {
+  paginatedRequestsCache.clear();
 };
 
-// New request submit karna
+// Fetch all requests from Mockoon
+export const getRequests = async (): Promise<RequestsResponse> => {
+  const response = await api.get<MakerRequest[]>("/requests");
+
+  return {
+    success: true,
+    message: "Requests fetched successfully",
+    data: response.data,
+  };
+};
+
+// Fetch paginated requests with caching
+export const getPaginatedRequests = async (
+  page: number,
+  limit: number,
+  search?: string
+): Promise<PaginatedRequestsResponse> => {
+  const normalizedSearch = search?.trim().toLowerCase() || "";
+  const cacheKey = `${page}-${limit}-${normalizedSearch}`;
+
+  if (paginatedRequestsCache.has(cacheKey)) {
+    return paginatedRequestsCache.get(cacheKey)!;
+  }
+
+  const response = await api.get<MakerRequest[]>("/requests", {
+    params: {
+      page,
+      limit,
+      sort: "requestedAt",
+      order: "desc",
+      ...(normalizedSearch ? { search: normalizedSearch } : {}),
+    },
+  });
+
+  const totalHeader = response.headers["x-total-count"];
+  const total = totalHeader ? Number(totalHeader) : response.data.length;
+
+  const result: PaginatedRequestsResponse = {
+    success: true,
+    message: "Paginated requests fetched successfully",
+    data: response.data,
+    total,
+  };
+
+  paginatedRequestsCache.set(cacheKey, result);
+
+  return result;
+};
+
+// Submit request to Mockoon
 export const submitRequest = async (
   payload: SubmitRequestPayload
 ): Promise<SingleRequestResponse> => {
-  const response = await api.post<SingleRequestResponse>(
+  const requestData = {
+    ...payload,
+    requestedAt: new Date().toISOString(),
+    status: "PENDING" as RequestStatus,
+  };
+
+  const response = await api.post<MakerRequest>(
     "/requests",
-    payload
+    requestData
   );
-  return response.data;
+
+  clearRequestsCache();
+
+  return {
+    success: true,
+    message: "Request submitted successfully",
+    data: response.data,
+  };
 };
 
-// Request approve karna
+// Approve request
 export const approveRequest = async (
   id: string
 ): Promise<SingleRequestResponse> => {
   const response = await api.patch<SingleRequestResponse>(
     `/requests/${id}/approve`
   );
+
+  clearRequestsCache();
+
   return response.data;
 };
 
-// Request reject karna
+// Reject request
 export const rejectRequest = async (
   id: string,
   payload: ReviewRequestPayload
@@ -88,5 +156,27 @@ export const rejectRequest = async (
     `/requests/${id}/reject`,
     payload
   );
+
+  clearRequestsCache();
+
   return response.data;
+};
+
+// Update request in Mockoon CRUD bucket
+export const updateRequest = async (
+  id: string,
+  changes: Partial<MakerRequest>
+): Promise<SingleRequestResponse> => {
+  const response = await api.patch<MakerRequest>(
+    `/requests/${id}`,
+    changes
+  );
+
+  clearRequestsCache();
+
+  return {
+    success: true,
+    message: "Request updated successfully",
+    data: response.data,
+  };
 };

@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   History,
@@ -14,25 +13,11 @@ import {
 } from "lucide-react";
 
 import {
-  getRequests,
+  getPaginatedRequests,
   type MakerRequest,
 } from "../services/requestService";
 
 import "../App.css";
-
-const STORAGE_KEY = "hr_maker_checker_requests";
-
-function getLocalRequests(): MakerRequest[] {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const parsed: unknown = saved ? JSON.parse(saved) : [];
-
-    return Array.isArray(parsed) ? (parsed as MakerRequest[]) : [];
-  } catch (error) {
-    console.error("Unable to read audit history:", error);
-    return [];
-  }
-}
 
 function formatLabel(key: string): string {
   return key
@@ -157,9 +142,11 @@ function DataComparison({
 
 function Audit() {
   const [requests, setRequests] = useState<MakerRequest[]>([]);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
 
+  const [search, setSearch] = useState("");
   const [status, setStatus] = useState<
     "ALL" | "APPROVED" | "REJECTED"
   >("ALL");
@@ -170,35 +157,29 @@ function Audit() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
-  // Fetch Audit Requests
+  // Server-side paginated fetch from Mockoon
   useEffect(() => {
     let cancelled = false;
 
     const fetchAuditRequests = async () => {
+      setLoading(true);
       try {
-        const localRequests = getLocalRequests();
-        const response = await getRequests();
-        const apiRequests = response.data || [];
-
-        const combined = [
-          ...localRequests,
-          ...apiRequests.filter(
-            (apiItem) =>
-              !localRequests.some(
-                (localItem) =>
-                  String(localItem.id) === String(apiItem.id)
-              )
-          ),
-        ];
+        const response = await getPaginatedRequests(
+          currentPage,
+          pageSize,
+          search
+        );
 
         if (!cancelled) {
-          setRequests(combined);
+          setRequests(response.data);
+          setTotalRecords(response.total);
+          setError("");
         }
-      } catch (error) {
-        console.error("Audit API Error:", error);
+      } catch (err) {
+        console.error("Audit API Error:", err);
 
         if (!cancelled) {
-          setRequests(getLocalRequests());
+          setError("Unable to load audit history. Please try again.");
         }
       } finally {
         if (!cancelled) {
@@ -209,79 +190,32 @@ function Audit() {
 
     void fetchAuditRequests();
 
-    const handleStorageChange = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) {
-        setRequests(getLocalRequests());
-      }
-    };
-
-    window.addEventListener("storage", handleStorageChange);
-
     return () => {
       cancelled = true;
-      window.removeEventListener("storage", handleStorageChange);
     };
-  }, []);
+  }, [currentPage, pageSize, search]);
 
-  // Only Approved and Rejected requests will be displayed
-  const filteredRequests = useMemo(() => {
-    const term = search.trim().toLowerCase();
+  // Filter current page for Approved / Rejected status
+  const displayedRequests = useMemo(() => {
+    return requests.filter((request) => {
+      const isCompleted =
+        request.status === "APPROVED" ||
+        request.status === "REJECTED";
 
-    return requests
-      .filter((request) => {
-        const isCompleted =
-          request.status === "APPROVED" ||
-          request.status === "REJECTED";
+      const matchesStatus =
+        status === "ALL" || request.status === status;
 
-        const matchesStatus =
-          status === "ALL" || request.status === status;
+      return isCompleted && matchesStatus;
+    });
+  }, [requests, status]);
 
-        const values = [
-          request.id,
-          request.module,
-          request.action,
-          request.requestedBy,
-          request.remarks,
-        ];
-
-        const matchesSearch =
-          !term ||
-          values.some((value) =>
-            String(value ?? "").toLowerCase().includes(term)
-          );
-
-        return isCompleted && matchesStatus && matchesSearch;
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.requestedAt || 0).getTime() -
-          new Date(a.requestedAt || 0).getTime()
-      );
-  }, [requests, search, status]);
-
-  // Pagination
-  const totalRecords = filteredRequests.length;
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(totalRecords / pageSize)
-  );
-
+  // Pagination calculations based on server total
+  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-
   const startIndex = (safeCurrentPage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalRecords);
 
-  const endIndex = Math.min(
-    startIndex + pageSize,
-    totalRecords
-  );
-
-  const paginatedRequests = filteredRequests.slice(
-    startIndex,
-    startIndex + pageSize
-  );
-
-  // Approved and Rejected Counts
+  // Approved and Rejected counts (for current page)
   const approvedCount = requests.filter(
     (item) => item.status === "APPROVED"
   ).length;
@@ -291,12 +225,8 @@ function Audit() {
   ).length;
 
   const getPageNumbers = () =>
-    Array.from(
-      { length: totalPages },
-      (_, index) => index + 1
-    );
+    Array.from({ length: totalPages }, (_, index) => index + 1);
 
-  // Format Date
   const formatDate = (date?: string) => {
     if (!date) return "-";
 
@@ -312,20 +242,16 @@ function Audit() {
 
   return (
     <div className="employee-types-page">
-
       {/* Page Heading */}
       <div className="page-heading">
         <div>
           <h1>Audit History</h1>
-          <p>
-            Track all approved and rejected HR requests.
-          </p>
+          <p>Track all approved and rejected HR requests.</p>
         </div>
       </div>
 
       {/* Summary Cards */}
       <div className="request-summary">
-
         <div className="request-summary-card">
           <div className="summary-icon">
             <History size={22} />
@@ -347,12 +273,10 @@ function Audit() {
             <strong>{rejectedCount}</strong>
           </div>
         </div>
-
       </div>
 
       {/* Search and Status Filter */}
       <div className="employee-types-toolbar audit-toolbar">
-
         <div className="employee-types-search audit-search">
           <Search size={18} />
 
@@ -378,7 +302,6 @@ function Audit() {
                   | "APPROVED"
                   | "REJECTED"
               );
-
               setCurrentPage(1);
             }}
           >
@@ -391,29 +314,24 @@ function Audit() {
         <span className="employee-types-count">
           {totalRecords} Records
         </span>
-
       </div>
 
       {/* Loading, Empty State and Table */}
       {loading ? (
-        <p className="request-message">
-          Loading audit history...
-        </p>
-      ) : totalRecords === 0 ? (
+        <p className="request-message">Loading audit history...</p>
+      ) : error ? (
+        <p className="request-error">{error}</p>
+      ) : displayedRequests.length === 0 ? (
         <div className="request-empty-state">
           <History size={38} />
           <h3>No Audit Records Found</h3>
-          <p>
-            Approved and rejected requests will appear here.
-          </p>
+          <p>Approved and rejected requests will appear here.</p>
         </div>
       ) : (
         <>
-
           {/* Audit Table */}
           <div className="employee-types-table-wrapper">
             <table className="employee-types-table">
-
               <thead>
                 <tr>
                   <th>Request ID</th>
@@ -428,20 +346,13 @@ function Audit() {
               </thead>
 
               <tbody>
-                {paginatedRequests.map((request) => (
+                {displayedRequests.map((request) => (
                   <tr key={request.id}>
                     <td>{request.id}</td>
-
                     <td>{request.module}</td>
-
                     <td>{request.action}</td>
-
                     <td>{request.requestedBy || "-"}</td>
-
-                    <td>
-                      {formatDate(request.requestedAt)}
-                    </td>
-
+                    <td>{formatDate(request.requestedAt)}</td>
                     <td>
                       <span
                         className={`request-status status-${request.status.toLowerCase()}`}
@@ -449,17 +360,13 @@ function Audit() {
                         {request.status}
                       </span>
                     </td>
-
                     <td>{request.remarks || "-"}</td>
-
                     <td>
                       <button
                         type="button"
                         className="employee-edit-btn"
                         title="View Details"
-                        onClick={() =>
-                          setSelectedRequest(request)
-                        }
+                        onClick={() => setSelectedRequest(request)}
                       >
                         <Eye size={17} />
                       </button>
@@ -467,13 +374,11 @@ function Audit() {
                   </tr>
                 ))}
               </tbody>
-
             </table>
           </div>
 
           {/* Pagination */}
           <div className="audit-pagination">
-
             <div className="audit-pagination-info">
               <span>Rows per page</span>
 
@@ -496,15 +401,12 @@ function Audit() {
             </div>
 
             <div className="audit-pagination-buttons">
-
               <button
                 type="button"
                 className="audit-page-button"
                 disabled={safeCurrentPage === 1}
                 onClick={() =>
-                  setCurrentPage((page) =>
-                    Math.max(1, page - 1)
-                  )
+                  setCurrentPage((page) => Math.max(1, page - 1))
                 }
               >
                 <ChevronLeft size={18} />
@@ -535,10 +437,8 @@ function Audit() {
               >
                 <ChevronRight size={18} />
               </button>
-
             </div>
           </div>
-
         </>
       )}
 
@@ -552,10 +452,7 @@ function Audit() {
             className="audit-modal"
             onClick={(event) => event.stopPropagation()}
           >
-
-            {/* Modal Header */}
             <div className="audit-modal-header">
-
               <div className="audit-modal-title">
                 <div className="audit-modal-title-icon">
                   <History size={21} />
@@ -563,9 +460,7 @@ function Audit() {
 
                 <div>
                   <h2>Audit Details</h2>
-                  <p>
-                    Request ID: {selectedRequest.id}
-                  </p>
+                  <p>Request ID: {selectedRequest.id}</p>
                 </div>
               </div>
 
@@ -577,12 +472,9 @@ function Audit() {
               >
                 <X size={21} />
               </button>
-
             </div>
 
-            {/* Modal Body */}
             <div className="audit-modal-body">
-
               <div className="audit-detail-status-row">
                 <span className="audit-detail-label">
                   Request Status
@@ -594,10 +486,8 @@ function Audit() {
               </div>
 
               <div className="audit-detail-grid">
-
                 <div className="audit-detail-card">
                   <Layers size={18} />
-
                   <div>
                     <span>Module</span>
                     <strong>{selectedRequest.module}</strong>
@@ -606,7 +496,6 @@ function Audit() {
 
                 <div className="audit-detail-card">
                   <Activity size={18} />
-
                   <div>
                     <span>Action</span>
                     <strong>{selectedRequest.action}</strong>
@@ -615,7 +504,6 @@ function Audit() {
 
                 <div className="audit-detail-card">
                   <User size={18} />
-
                   <div>
                     <span>Requested By</span>
                     <strong>
@@ -626,7 +514,6 @@ function Audit() {
 
                 <div className="audit-detail-card">
                   <Clock size={18} />
-
                   <div>
                     <span>Requested At</span>
                     <strong>
@@ -634,29 +521,22 @@ function Audit() {
                     </strong>
                   </div>
                 </div>
-
               </div>
 
-              {/* Old and New Data Comparison */}
               <DataComparison
                 oldData={selectedRequest.oldData}
                 newData={selectedRequest.newData}
                 action={selectedRequest.action}
               />
 
-              {/* Checker Remarks */}
               <div className="audit-remarks-panel">
                 <strong>Checker Remarks</strong>
-
                 <p>
-                  {selectedRequest.remarks ||
-                    "No remarks provided."}
+                  {selectedRequest.remarks || "No remarks provided."}
                 </p>
               </div>
-
             </div>
 
-            {/* Modal Footer */}
             <div className="audit-modal-footer">
               <button
                 type="button"
@@ -665,11 +545,9 @@ function Audit() {
                 Close
               </button>
             </div>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }

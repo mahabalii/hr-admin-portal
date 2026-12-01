@@ -23,11 +23,13 @@ import ProtectedRoute from "./routes/ProtectedRoute";
 import RoleBasedRoute from "./routes/RoleBasedRoute";
 
 import DashboardLayout from "./components/layout/DashboardLayout";
+import { ThemeProvider } from "./context/ThemeProvider";
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
+    <ThemeProvider>
+      <BrowserRouter>
+        <Routes>
         {/* Public Route */}
         <Route path="/login" element={<Login />} />
 
@@ -98,6 +100,7 @@ function App() {
         />
       </Routes>
     </BrowserRouter>
+    </ThemeProvider>
   );
 }
 

@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import type { RootState } from "../store/store";
@@ -10,15 +9,10 @@ import {
   Clock,
 } from "lucide-react";
 
-import { getEmployees } from "../services/employeeService";
-import { getEmployeeTypes } from "../services/employeeTypeService";
-import { getDepartments } from "../services/departmentService";
-import { getRequests, type MakerRequest } from "../services/requestService";
+import { getDashboardSummary } from "../services/dashboardService";
 
 function Dashboard() {
-  const user = useSelector(
-    (state: RootState) => state.auth.user
-  );
+  const user = useSelector((state: RootState) => state.auth.user);
 
   const [totalEmployees, setTotalEmployees] = useState(0);
   const [totalEmployeeTypes, setTotalEmployeeTypes] = useState(0);
@@ -28,65 +22,24 @@ function Dashboard() {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const response = await getEmployees();
-        setTotalEmployees(response.data.length);
-      } catch (error) {
-        console.error("Dashboard Employee API Error:", error);
-      }
+        const response = await getDashboardSummary(user?.username);
+        const data = response.data;
 
-      try {
-        const response = await getEmployeeTypes();
-        setTotalEmployeeTypes(response.data.length);
-      } catch (error) {
-        console.error("Dashboard Employee Types API Error:", error);
-      }
-
-      try {
-        const response = await getDepartments();
-        setTotalDepartments(response.data.length);
-      } catch (error) {
-        console.error("Dashboard Departments API Error:", error);
-      }
-
-      try {
-        const response = await getRequests();
-
-        const saved = localStorage.getItem("hr_maker_checker_requests");
-        const localRequests: MakerRequest[] = saved ? JSON.parse(saved) : [];
-        const apiRequests: MakerRequest[] = response.data || [];
-
-        const allRequests = [
-          ...localRequests,
-          ...apiRequests.filter(
-            (apiRequest) =>
-              !localRequests.some(
-                (localRequest) => localRequest.id === apiRequest.id
-              )
-          ),
-        ];
-
-        const myPendingRequests = allRequests.filter(
-          (request) =>
-            request.status === "PENDING" &&
-            request.requestedBy === user?.username
-        );
-
-        const allPendingRequests = allRequests.filter(
-          (request) => request.status === "PENDING"
-        );
-
+        setTotalEmployees(data.totalEmployees ?? 0);
+        setTotalEmployeeTypes(data.employeeTypes ?? 0);
+        setTotalDepartments(data.departments ?? 0);
         setPendingRequests(
           user?.role === "CHECKER"
-            ? allPendingRequests.length
-            : myPendingRequests.length
+            ? (data.pendingRequests ?? 0)
+            : (data.myPendingRequests ?? 0)
         );
       } catch (error) {
-        console.error("Dashboard Requests API Error:", error);
+        console.error("Dashboard Summary API Error:", error);
       }
     };
 
     fetchDashboardData();
-  }, [user]);
+  }, [user?.username, user?.role]);
 
   const cards = [
     {
