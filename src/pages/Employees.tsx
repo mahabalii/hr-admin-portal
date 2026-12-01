@@ -53,6 +53,21 @@ const getTodayDate = (): string => {
   )}-${String(today.getDate()).padStart(2, "0")}`;
 };
 
+// Name validation (letters and spaces only)
+const validateName = (value: string, label: string): string => {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return `${label} is required.`;
+  }
+
+  if (!/^[A-Za-z\s]+$/.test(trimmed)) {
+    return `${label} must contain only letters.`;
+  }
+
+  return "";
+};
+
 // Email validation
 const validateEmail = (email: string): string => {
   const value = email.trim();
@@ -215,10 +230,10 @@ function Employees() {
   ): string => {
     switch (field) {
       case "firstName":
-        return value.trim() ? "" : "First name is required.";
+        return validateName(value, "First name");
 
       case "lastName":
-        return value.trim() ? "" : "Last name is required.";
+        return validateName(value, "Last name");
 
       case "email":
         return validateEmail(value);
@@ -340,6 +355,28 @@ function Employees() {
     });
   };
 
+  // Handle name changes (letters and spaces only)
+  const handleNameChange = (
+    field: "firstName" | "lastName",
+    value: string
+  ) => {
+    const lettersOnly = value.replace(/[^A-Za-z\s]/g, "");
+
+    setEmployeeForm((previous) => ({
+      ...previous,
+      [field]: lettersOnly,
+    }));
+
+    setFieldErrors((previous) => {
+      if (!previous[field]) return previous;
+
+      return {
+        ...previous,
+        [field]: validateField(field, lettersOnly),
+      };
+    });
+  };
+
   // Handle mobile number changes
   const handlePhoneChange = (value: string) => {
     const digits = value.replace(/\D/g, "").slice(0, 10);
@@ -434,6 +471,8 @@ function Employees() {
         newData: {
           ...(requestAction === "UPDATE" ? { employeeId } : {}),
           ...employeeDetails,
+          firstName: employeeDetails.firstName.trim(),
+          lastName: employeeDetails.lastName.trim(),
           phone: `+91${employeeForm.phone}`,
         },
       };
@@ -739,7 +778,7 @@ function Employees() {
                   <input
                     value={employeeForm.firstName}
                     onChange={(event) =>
-                      handleInputChange("firstName", event.target.value)
+                      handleNameChange("firstName", event.target.value)
                     }
                     placeholder="First name"
                     aria-invalid={Boolean(fieldErrors.firstName)}
@@ -761,7 +800,7 @@ function Employees() {
                   <input
                     value={employeeForm.lastName}
                     onChange={(event) =>
-                      handleInputChange("lastName", event.target.value)
+                      handleNameChange("lastName", event.target.value)
                     }
                     placeholder="Last name"
                     aria-invalid={Boolean(fieldErrors.lastName)}

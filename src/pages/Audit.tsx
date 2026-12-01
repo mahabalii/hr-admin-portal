@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 
 import {
-  getPaginatedRequests,
+  getAuditRequests,
+  getPaginatedAuditRequests,
   type MakerRequest,
 } from "../services/requestService";
 
@@ -143,6 +144,8 @@ function DataComparison({
 function Audit() {
   const [requests, setRequests] = useState<MakerRequest[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
+  const [approvedCount, setApprovedCount] = useState(0);
+  const [rejectedCount, setRejectedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -157,14 +160,42 @@ function Audit() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
-  // Server-side paginated fetch from Mockoon
+  // Fetch total Approved and Rejected counts from /audit-requests
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchTotalCounts = async () => {
+      try {
+        const response = await getAuditRequests();
+
+        if (!cancelled) {
+          setApprovedCount(
+            response.data.filter((item) => item.status === "APPROVED").length
+          );
+          setRejectedCount(
+            response.data.filter((item) => item.status === "REJECTED").length
+          );
+        }
+      } catch (err) {
+        console.error("Audit Count Error:", err);
+      }
+    };
+
+    void fetchTotalCounts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Server-side paginated fetch from /audit-requests
   useEffect(() => {
     let cancelled = false;
 
     const fetchAuditRequests = async () => {
       setLoading(true);
       try {
-        const response = await getPaginatedRequests(
+        const response = await getPaginatedAuditRequests(
           currentPage,
           pageSize,
           search
@@ -195,34 +226,22 @@ function Audit() {
     };
   }, [currentPage, pageSize, search]);
 
-  // Filter current page for Approved / Rejected status
+  // Filter current page by selected status
   const displayedRequests = useMemo(() => {
-    return requests.filter((request) => {
-      const isCompleted =
-        request.status === "APPROVED" ||
-        request.status === "REJECTED";
-
-      const matchesStatus =
-        status === "ALL" || request.status === status;
-
-      return isCompleted && matchesStatus;
-    });
+    return requests.filter(
+      (request) => status === "ALL" || request.status === status
+    );
   }, [requests, status]);
 
+  const effectiveTotal = !search.trim()
+    ? approvedCount + rejectedCount
+    : totalRecords;
+
   // Pagination calculations based on server total
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+  const totalPages = Math.max(1, Math.ceil(effectiveTotal / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalRecords);
-
-  // Approved and Rejected counts (for current page)
-  const approvedCount = requests.filter(
-    (item) => item.status === "APPROVED"
-  ).length;
-
-  const rejectedCount = requests.filter(
-    (item) => item.status === "REJECTED"
-  ).length;
+  const endIndex = Math.min(startIndex + pageSize, effectiveTotal);
 
   const getPageNumbers = () =>
     Array.from({ length: totalPages }, (_, index) => index + 1);
@@ -312,7 +331,7 @@ function Audit() {
         </div>
 
         <span className="employee-types-count">
-          {totalRecords} Records
+          {effectiveTotal} Records
         </span>
       </div>
 
@@ -364,11 +383,12 @@ function Audit() {
                     <td>
                       <button
                         type="button"
-                        className="employee-edit-btn"
+                        className="employee-edit-btn review-btn"
                         title="View Details"
                         onClick={() => setSelectedRequest(request)}
                       >
-                        <Eye size={17} />
+                        <Eye size={15} />
+                        <span>View</span>
                       </button>
                     </td>
                   </tr>
@@ -396,7 +416,7 @@ function Audit() {
               </select>
 
               <span>
-                {startIndex + 1}–{endIndex} of {totalRecords}
+                {startIndex + 1}–{endIndex} of {effectiveTotal}
               </span>
             </div>
 

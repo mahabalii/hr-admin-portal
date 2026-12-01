@@ -1,7 +1,7 @@
 import { useState, useContext } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { Menu, X, Sun, Moon } from "lucide-react";
+import { Menu, X, Sun, Moon, LogOut } from "lucide-react";
 import { Avatar } from "@astryxdesign/core/Avatar";
 
 import type { RootState, AppDispatch } from "../../store/store";
@@ -62,7 +62,7 @@ function DashboardLayout() {
               onClick={() => setSidebarOpen(!sidebarOpen)}
               aria-label="Toggle navigation menu"
             >
-              {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
+              {sidebarOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
 
             <h2>HR Admin Portal</h2>
@@ -84,19 +84,22 @@ function DashboardLayout() {
                   : "Switch to Light Mode"
               }
             >
-              {theme === "light" ? <Moon size={20} /> : <Sun size={20} />}
+              {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
             </button>
 
             {/* User Avatar + Info */}
             <div className="user-profile">
               <Avatar name={user?.name} size="md" />
-              <div>
+              <div className="user-profile-text">
                 <p>{user?.name}</p>
                 <span>{user?.role}</span>
               </div>
             </div>
 
-            <button onClick={handleLogout}>Logout</button>
+            <button className="logout-btn" onClick={handleLogout}>
+              <LogOut size={15} />
+              <span>Logout</span>
+            </button>
           </div>
         </header>
 

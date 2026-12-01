@@ -2,10 +2,7 @@ import api from "./api";
 
 export type RequestAction = "CREATE" | "UPDATE" | "DELETE";
 
-export type RequestStatus =
-  | "PENDING"
-  | "APPROVED"
-  | "REJECTED";
+export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface MakerRequest {
   id: string;
@@ -120,10 +117,7 @@ export const submitRequest = async (
     status: "PENDING" as RequestStatus,
   };
 
-  const response = await api.post<MakerRequest>(
-    "/requests",
-    requestData
-  );
+  const response = await api.post<MakerRequest>("/requests", requestData);
 
   clearRequestsCache();
 
@@ -167,16 +161,89 @@ export const updateRequest = async (
   id: string,
   changes: Partial<MakerRequest>
 ): Promise<SingleRequestResponse> => {
-  const response = await api.patch<MakerRequest>(
-    `/requests/${id}`,
-    changes
-  );
+  const response = await api.patch<MakerRequest>(`/requests/${id}`, changes);
 
   clearRequestsCache();
 
   return {
     success: true,
     message: "Request updated successfully",
+    data: response.data,
+  };
+};
+
+// Delete request from /requests after moving to /audit-requests
+export const deleteRequest = async (id: string): Promise<void> => {
+  await api.delete(`/requests/${id}`);
+  clearRequestsCache();
+};
+
+// In-memory cache for paginated audit requests
+const paginatedAuditCache = new Map<string, PaginatedRequestsResponse>();
+
+export const clearAuditCache = () => {
+  paginatedAuditCache.clear();
+};
+
+// Fetch all audit requests (for total Approved / Rejected counts)
+export const getAuditRequests = async (): Promise<RequestsResponse> => {
+  const response = await api.get<MakerRequest[]>("/audit-requests");
+
+  return {
+    success: true,
+    message: "Audit requests fetched successfully",
+    data: response.data,
+  };
+};
+
+// Server-side paginated audit requests
+export const getPaginatedAuditRequests = async (
+  page: number,
+  limit: number,
+  search?: string
+): Promise<PaginatedRequestsResponse> => {
+  const normalizedSearch = search?.trim().toLowerCase() || "";
+  const cacheKey = `${page}-${limit}-${normalizedSearch}`;
+
+  if (paginatedAuditCache.has(cacheKey)) {
+    return paginatedAuditCache.get(cacheKey)!;
+  }
+
+  const response = await api.get<MakerRequest[]>("/audit-requests", {
+    params: {
+      page,
+      limit,
+      sort: "requestedAt",
+      order: "desc",
+      ...(normalizedSearch ? { search: normalizedSearch } : {}),
+    },
+  });
+
+  const totalHeader = response.headers["x-total-count"];
+  const total = totalHeader ? Number(totalHeader) : response.data.length;
+
+  const result: PaginatedRequestsResponse = {
+    success: true,
+    message: "Paginated audit requests fetched successfully",
+    data: response.data,
+    total,
+  };
+
+  paginatedAuditCache.set(cacheKey, result);
+
+  return result;
+};
+
+// Save approved/rejected request to /audit-requests
+export const createAuditRequest = async (
+  record: MakerRequest
+): Promise<SingleRequestResponse> => {
+  const response = await api.post<MakerRequest>("/audit-requests", record);
+  clearAuditCache();
+
+  return {
+    success: true,
+    message: "Audit record created",
     data: response.data,
   };
 };

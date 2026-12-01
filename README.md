@@ -1,12 +1,12 @@
 # HR Admin Portal
 
-A role-based Human Resource Management application built using React, TypeScript, and Vite. The portal helps manage employee records, attendance, departments, designations, employee types, and Maker–Checker approval workflows.
+A role-based Human Resource Management application built using **React 19, TypeScript, and Vite**. The portal provides a centralized interface for managing employee records, attendance, departments, designations, employee types, and Maker–Checker approval workflows.
+
+The application includes role-based access control, server-side pagination, Audit History, responsive layouts, and Light/Dark theme support. Mockoon is used as the mock REST API server.
 
 ## 1. Project Overview
 
-The HR Admin Portal provides a centralized interface for managing HR operations with role-based access control.
-
-The application supports three user roles:
+The HR Admin Portal supports three user roles:
 
 ### Common
 - View all HR modules.
@@ -17,43 +17,24 @@ The application supports three user roles:
 ### Maker
 - View HR modules.
 - Submit Create, Update, and Delete requests.
-- Requests are submitted for Checker approval.
+- Submitted requests receive `PENDING` status.
 - Cannot approve or reject requests.
+- Main records are updated only after Checker approval.
 
 ### Checker
 - View HR modules.
-- Review pending requests.
+- Review pending requests in the Maker–Checker queue.
 - Approve or reject submitted requests.
-- Add remarks when rejecting requests.
+- Provide rejection remarks.
 - Cannot directly submit Create, Update, or Delete requests.
 
 ### Audit History
-- Available to all three roles.
+- Available to Common, Maker, and Checker roles.
 - Displays approved and rejected requests.
-- Maintains a record of request activities.
+- Provides old-versus-new data comparison.
+- Supports search, status filtering (`ALL`, `APPROVED`, `REJECTED`), and server-side pagination.
 
-## 2. Tech Stack
-
-| Technology | Purpose |
-|---|---|
-| React 18 | Frontend development |
-| TypeScript | Type safety |
-| Vite | Development server and build tool |
-| Tailwind CSS | Styling |
-| Redux Toolkit | State management |
-| React Redux | Redux integration |
-| React Router DOM | Routing and navigation |
-| Axios | API communication |
-| Formik | Form management |
-| Yup | Form validation |
-| React Toastify | Notifications |
-| Lucide React | Icons |
-| Mockoon | Mock API server |
-| LocalStorage | Local request data persistence |
-
-## 3. Project Modules
-
-The application includes the following modules:
+## 2. Project Modules
 
 1. Dashboard
 2. Employees
@@ -64,12 +45,163 @@ The application includes the following modules:
 7. Maker–Checker
 8. Audit History
 
-## 4. Project Setup and Installation
+## 3. Technology Stack
+
+| Technology | Version | Purpose |
+|---|---|---|
+| React | 19.3.1 | Frontend UI development |
+| React DOM | 19.3.1 | Rendering React components |
+| TypeScript | 6.0.3 | Type safety |
+| Vite | 8.3.8 | Development server and build tool |
+| Astryx Design Core | 0.7.17 | Reusable UI components and theme provider |
+| Astryx Theme Neutral | 0.7.17 | Theme package |
+| StyleX | 0.19.2 | Styling system dependency |
+| Redux Toolkit | 2.15.0 | Global state management |
+| React Redux | 9.3.1 | Redux integration |
+| React Router DOM | 7.18.6 | Routing and navigation |
+| Axios | 1.21.1 | API communication |
+| Tailwind CSS | 4.3.5 | Utility-first CSS framework |
+| Lucide React | 1.77.0 | UI icons |
+| Formik | 2.4.9 | Form management |
+| Yup | 1.7.1 | Form validation |
+| React Toastify | 11.2.0 | Toast notifications |
+
+## 4. Key Features and Improvements
+
+### 4.1 Server-Side Pagination
+- Implemented server-side pagination using `page` and `limit` parameters.
+- Pagination is available across Employees, Employee Types, Departments, Designations, Attendance, Maker–Checker, and Audit History.
+- Fixed Audit History `effectiveTotal` calculation using Approved and Rejected record counts.
+- Improved accurate record counts and page number generation.
+
+### 4.2 Maker–Checker Workflow and Mockoon Improvements
+- Separated pending requests (`/requests`) and reviewed audit records (`/audit-requests`) into independent Data Buckets.
+- After approval or rejection, requests are removed from the pending requests bucket and recorded in the audit bucket.
+- Approved requests update the corresponding main module data.
+- Cleaned up inactive and obsolete Mockoon routes.
+
+### 4.3 Form Validation
+- First Name and Last Name use letters-only validation.
+- Added live input filtering using `/^[A-Za-z\s]+$/`.
+- Added email format validation.
+- Added Indian mobile number validation with a 10-digit requirement and `+91` prefix.
+- Restricted backdated joining dates during employee creation.
+
+### 4.4 Login Page Improvements
+- Added Show/Hide Password functionality using Eye and EyeOff icons.
+- Pressing Enter in the Username field moves focus to the Password field.
+- Added Light/Dark theme toggle on the login page.
+
+### 4.5 Responsive Mobile Layout
+- Improved the dashboard layout for mobile devices.
+- For phone screens up to 520px, the header is organized into two rows:
+  - First row: Menu toggle and HR Admin Portal title.
+  - Second row: User avatar, name, role, theme toggle, and logout button.
+
+### 4.6 Action Button UI Improvements
+- Added a Review label alongside the Eye icon in the Maker–Checker table.
+- Added a View label alongside the Eye icon in Audit History.
+- Added pill-style button styling for better visual consistency.
+
+## 5. Astryx Design Core Integration
+
+The project uses Astryx Design Core for reusable UI components and theme management.
+
+### Integrated Packages
+- `@astryxdesign/core`
+- `@astryxdesign/theme-neutral`
+
+### Usage
+- Astryx Theme Provider wraps the application.
+- Custom themes are imported from the `astryx-themes` configuration.
+- Avatar and DatePicker components are used in the application.
+- Theme integration helps maintain a consistent UI experience.
+
+## 6. Mockoon API Configuration
+
+Mockoon is used as the mock REST API server.
+
+### Environment Details
+
+| Configuration | Value |
+|---|---|
+| Environment Name | Hr admin portal api |
+| Base URL | `http://localhost:3001` |
+| Total Routes | 12 |
+| Data Buckets | 7 |
+
+### Active API Routes
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/` | Root endpoint |
+| POST | `/auth/login` | User authentication |
+| PATCH | `/requests/:id/approve` | Approve a pending request |
+| PATCH | `/requests/:id/reject` | Reject a pending request |
+| CRUD | `/requests` | Manage pending requests |
+| CRUD | `/employees` | Manage employee records |
+| CRUD | `/employee-types` | Manage employee types |
+| CRUD | `/departments` | Manage departments |
+| CRUD | `/designations` | Manage designations |
+| CRUD | `/attendance` | Manage attendance records |
+| GET | `/dashboard/summary` | Fetch dashboard summary |
+| CRUD | `/audit-requests` | Manage reviewed audit records |
+
+### Data Buckets
+
+The Mockoon environment contains seven Data Buckets:
+
+1. `employees`
+2. `employee-types`
+3. `departments`
+4. `designations`
+5. `attendance`
+6. `requests`
+7. `auditRequests`
+
+**Note:** The API endpoint `/audit-requests` is connected to the Mockoon Data Bucket named `auditRequests`.
+
+### Dashboard Summary API
+
+The dashboard uses a single API endpoint:
+
+`GET /dashboard/summary?requestedBy=<username>`
+
+It returns:
+- Total Employees
+- Employee Types
+- Departments
+- My Pending Requests
+- Total Pending Requests
+
+Pending request counts are calculated according to the logged-in user and role.
+
+## 7. Maker–Checker Request Lifecycle
+
+1. Maker submits a Create, Update, or Delete request.
+2. The request is stored in `/requests` with `PENDING` status.
+3. Checker reviews the pending request.
+4. Checker approves or rejects the request.
+5. The reviewed request is removed from the pending requests bucket.
+6. The reviewed request is stored in the `auditRequests` bucket through `/audit-requests`.
+7. If approved, the corresponding main module record is updated.
+8. Audit History displays the reviewed request with old-versus-new data comparison.
+
+## 8. Role and Access Summary
+
+| Feature | Common | Maker | Checker |
+|---|---|---|---|
+| View HR modules | Yes | Yes | Yes |
+| Add Attendance directly | Yes | No | No |
+| Submit Create/Update/Delete requests | No | Yes | No |
+| Review pending requests | No | No | Yes |
+| Approve/Reject requests | No | No | Yes |
+| View Audit History | Yes | Yes | Yes |
+| Access Maker–Checker module | No | Yes | Yes |
+
+## 9. Project Setup and Installation
 
 ### Prerequisites
-
-Make sure the following tools are installed:
-
 - Node.js
 - npm
 - Visual Studio Code
@@ -77,41 +209,44 @@ Make sure the following tools are installed:
 
 ### Step 1: Clone the Repository
 
+Replace the placeholder with your actual GitHub repository URL.
+
 ```bash
 git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd <PROJECT_FOLDER_NAME>
 ```
 
-### Step 2: Open the Project Folder
-
-```bash
-cd hr-admin-portal
-```
-
-### Step 3: Install Dependencies
+### Step 2: Install Dependencies
 
 ```bash
 npm install
 ```
 
-### Step 4: Configure Environment Variables
+### Step 3: Configure Environment Variables
 
-The project root contains a `.env` file.
+Create a `.env` file in the project root:
 
 ```env
 VITE_API_BASE_URL=http://localhost:3001
 ```
 
-### Step 5: Start the Development Server
+Make sure the URL matches your Mockoon environment.
+
+### Step 4: Start Mockoon
+
+1. Open Mockoon.
+2. Select the `Hr admin portal api` environment.
+3. Confirm that all 12 API routes and 7 Data Buckets are configured.
+4. Start the environment on port `3001`.
+5. Keep Mockoon running while using the application.
+
+### Step 5: Run the Development Server
 
 ```bash
 npm run dev
 ```
 
-Open the local URL displayed in the terminal:
-
-```text
-http://localhost:5173
-```
+Open the local URL provided by Vite in your browser.
 
 ### Step 6: Create Production Build
 
@@ -119,104 +254,38 @@ http://localhost:5173
 npm run build
 ```
 
-## 5. Mockoon Setup and Configuration
+### Step 7: Preview Production Build
 
-Mockoon is used to simulate backend API endpoints during frontend development.
-
-### Mockoon Environment Details
-
-| Setting | Value |
-|---|---|
-| Environment Name | Hr admin portal api |
-| Host | localhost |
-| Port | 3001 |
-| API Base URL | http://localhost:3001 |
-| CORS | Enabled |
-
-### Steps to Start Mockoon
-
-1. Open the Mockoon desktop application.
-2. Select the `Hr admin portal api` environment.
-3. Verify that the configured port is `3001`.
-4. Click the Start Server button.
-5. Keep Mockoon running while using the application.
-
-### API Configuration
-
-The frontend uses the following environment variable:
-
-```env
-VITE_API_BASE_URL=http://localhost:3001
+```bash
+npm run preview
 ```
 
-Make sure the Mockoon port and frontend API base URL match.
+## 10. TypeScript Configuration
 
-## 6. Demo Credentials
+The project uses TypeScript with the following configuration:
 
-The following credentials are configured in the Mockoon login API.
+- Target: `ES2023`
+- Module: `ESNext`
+- Module Resolution: `Bundler`
+- JSX: `react-jsx`
+- Type checking includes unused local variables and unused parameters.
 
-| Role | Username | Password |
-|---|---|---|
-| Maker | maker1 | maker@123 |
-| Checker | checker1 | checker@123 |
-| Common | common1 | common@123 |
+## 11. Notes
 
-### Login API
+- Keep the Mockoon environment running while using the application.
+- Ensure `.env` points to the correct Mockoon API URL.
+- API responses and initial records depend on the configured Mockoon Data Buckets.
+- Do not commit private credentials or environment-specific secrets.
 
-- Method: `POST`
-- Endpoint: `/auth/login`
-- Full URL: `http://localhost:3001/auth/login`
+## 12. Future Enhancements
 
-The login API validates the username and password and returns the corresponding user role and mock authentication token.
+Potential future improvements include:
 
-Invalid credentials return a `401 Unauthorized` response.
+- Integration with a production backend and database.
+- Automated testing for role permissions and approval workflows.
+- Additional reporting and dashboard analytics.
+- Enhanced API error handling and monitoring.
 
-## 7. API Endpoints
+---
 
-The following endpoints are configured in the Mockoon environment.
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | Root endpoint |
-| POST | `/auth/login` | User authentication |
-| GET | `/employees` | Fetch employees |
-| GET | `/employee-types` | Fetch employee types |
-| GET | `/departments` | Fetch departments |
-| GET | `/designations` | Fetch designations |
-| GET | `/attendance` | Fetch attendance records |
-| POST | `/attendance` | Add attendance |
-| GET | `/requests` | Fetch requests |
-| POST | `/requests` | Submit a request |
-| PATCH | `/requests/:id/approve` | Approve a request |
-| PATCH | `/requests/:id/reject` | Reject a request |
-
-## 8. Maker–Checker Workflow
-
-The Maker–Checker workflow ensures that changes submitted by the Maker are reviewed by the Checker.
-
-### Workflow Steps
-
-1. Maker logs into the application.
-2. Maker selects an HR module.
-3. Maker submits a Create, Update, or Delete request.
-4. The request is assigned Pending status.
-5. Checker reviews the request details.
-6. Checker approves or rejects the request.
-7. Rejected requests can include remarks.
-8. Approved and rejected requests are displayed in Audit History.
-
-## 9. Role-Based Permissions
-
-| Feature | Common | Maker | Checker |
-|---|---|---|---|
-| View HR Modules | Yes | Yes | Yes |
-| Add Attendance | Yes | Request | No |
-| Submit CRUD Requests | No | Yes | No |
-| Approve Requests | No | No | Yes |
-| Reject Requests | No | No | Yes |
-| View Audit History | Yes | Yes | Yes |
-| Access Maker–Checker | No | Yes | Yes |
-
-## 10. Data Storage and Persistence
-
-- Mockoon is used to provide mock
+**Built with React 19, TypeScript, Vite, Astryx Design Core, Redux Toolkit, Axios, and Mockoon.**

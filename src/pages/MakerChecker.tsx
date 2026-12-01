@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import {
@@ -13,13 +12,16 @@ import {
   User,
   Layers,
   Activity,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { toast } from "react-toastify";
 
 import type { RootState } from "../store/store";
 import {
-  getRequests,
-  updateRequest,
+  createAuditRequest,
+  deleteRequest,
+  getPaginatedRequests,
   type MakerRequest,
 } from "../services/requestService";
 import { applyApprovedRequest } from "../services/approvalService";
@@ -28,7 +30,6 @@ import "../App.css";
 
 type ConfirmAction = "APPROVE" | "REJECT" | null;
 
-// Format field labels
 function formatLabel(key: string): string {
   return key
     .replace(/([A-Z])/g, " $1")
@@ -36,7 +37,6 @@ function formatLabel(key: string): string {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-// Format field values
 function formatValue(value: unknown): string {
   if (value === null || value === undefined || value === "") {
     return "—";
@@ -53,7 +53,6 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-// Compare Old Data and New Data
 function DataComparison({
   oldData,
   newData,
@@ -156,6 +155,7 @@ function MakerChecker() {
   );
 
   const [requests, setRequests] = useState<MakerRequest[]>([]);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -168,18 +168,27 @@ function MakerChecker() {
   const [confirmAction, setConfirmAction] =
     useState<ConfirmAction>(null);
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const [refreshKey, setRefreshKey] = useState(0);
+
   const isChecker = user?.role === "CHECKER";
 
-  // Fetch requests from Mockoon
+  // Server-side paginated fetch from /requests
   useEffect(() => {
     let ignore = false;
 
     const fetchRequests = async () => {
+      setLoading(true);
       try {
-        const response = await getRequests();
+        const response = await getPaginatedRequests(
+          currentPage,
+          pageSize
+        );
 
         if (!ignore) {
           setRequests(response.data);
+          setTotalRecords(response.total);
           setError("");
         }
       } catch (err) {
@@ -200,21 +209,23 @@ function MakerChecker() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [currentPage, pageSize, refreshKey]);
 
-  // Only pending requests are displayed
-  const pendingRequests = requests.filter(
-    (request) => request.status === "PENDING"
-  );
+  // Pagination calculations based on server total
+  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalRecords);
 
-  // Open request details
+  const getPageNumbers = () =>
+    Array.from({ length: totalPages }, (_, index) => index + 1);
+
   const handleView = (request: MakerRequest) => {
     setSelectedRequest(request);
     setRemarks("");
     setConfirmAction(null);
   };
 
-  // Close details modal
   const closeDetails = () => {
     if (processing) return;
 
@@ -223,7 +234,7 @@ function MakerChecker() {
     setConfirmAction(null);
   };
 
-  // Approve request
+  // Approve request -> apply changes -> save to /audit-requests -> delete from /requests
   const handleApprove = async () => {
     if (!selectedRequest || !isChecker || processing) return;
 
@@ -235,37 +246,30 @@ function MakerChecker() {
     try {
       setProcessing(true);
 
-      // Step 1: Apply changes to the main module data
       await applyApprovedRequest(selectedRequest);
 
-      // Step 2: Update request status in Mockoon
-      const changes: Partial<MakerRequest> = {
+      const approvedRecord: MakerRequest = {
+        ...selectedRequest,
         status: "APPROVED",
         reviewedAt: new Date().toISOString(),
         reviewedBy: user?.username || user?.name || "Checker",
       };
 
-      const response = await updateRequest(
-        selectedRequest.id,
-        changes
-      );
-
-      const savedRequest = response.data;
-
-      // Step 3: Update current screen
-      setRequests((previous) =>
-        previous.map((request) =>
-          String(request.id) === String(selectedRequest.id)
-            ? savedRequest
-            : request
-        )
-      );
+      await createAuditRequest(approvedRecord);
+      await deleteRequest(selectedRequest.id);
 
       toast.success("Request approved successfully!");
 
       setSelectedRequest(null);
       setRemarks("");
       setConfirmAction(null);
+
+      // Go back a page if last item on current page was removed
+      if (requests.length === 1 && currentPage > 1) {
+        setCurrentPage((page) => page - 1);
+      } else {
+        setRefreshKey((key) => key + 1);
+      }
     } catch (err) {
       console.error("Approve Request Error:", err);
       toast.error("Unable to approve request. Please try again.");
@@ -274,7 +278,7 @@ function MakerChecker() {
     }
   };
 
-  // Reject request
+  // Reject request -> save to /audit-requests -> delete from /requests
   const handleReject = async () => {
     if (!selectedRequest || !isChecker || processing) return;
 
@@ -291,35 +295,28 @@ function MakerChecker() {
     try {
       setProcessing(true);
 
-      const changes: Partial<MakerRequest> = {
+      const rejectedRecord: MakerRequest = {
+        ...selectedRequest,
         status: "REJECTED",
         remarks: remarks.trim(),
         reviewedAt: new Date().toISOString(),
         reviewedBy: user?.username || user?.name || "Checker",
       };
 
-      // Update request in Mockoon
-      const response = await updateRequest(
-        selectedRequest.id,
-        changes
-      );
-
-      const savedRequest = response.data;
-
-      // Update current screen
-      setRequests((previous) =>
-        previous.map((request) =>
-          String(request.id) === String(selectedRequest.id)
-            ? savedRequest
-            : request
-        )
-      );
+      await createAuditRequest(rejectedRecord);
+      await deleteRequest(selectedRequest.id);
 
       toast.success("Request rejected successfully!");
 
       setSelectedRequest(null);
       setRemarks("");
       setConfirmAction(null);
+
+      if (requests.length === 1 && currentPage > 1) {
+        setCurrentPage((page) => page - 1);
+      } else {
+        setRefreshKey((key) => key + 1);
+      }
     } catch (err) {
       console.error("Reject Request Error:", err);
       toast.error("Unable to save rejection.");
@@ -328,7 +325,6 @@ function MakerChecker() {
     }
   };
 
-  // Confirm selected action
   const handleConfirmAction = async () => {
     if (!confirmAction || processing) return;
 
@@ -369,7 +365,7 @@ function MakerChecker() {
           <div>
             <h3>Pending Requests</h3>
             <p>Waiting for review</p>
-            <strong>{pendingRequests.length}</strong>
+            <strong>{totalRecords}</strong>
           </div>
         </div>
       </div>
@@ -391,64 +387,130 @@ function MakerChecker() {
           <p className="request-message">Loading requests...</p>
         ) : error ? (
           <p className="request-error">{error}</p>
-        ) : pendingRequests.length === 0 ? (
+        ) : requests.length === 0 ? (
           <div className="request-empty-state">
             <GitPullRequest size={38} />
             <h3>No Pending Requests</h3>
             <p>There are no pending requests right now.</p>
           </div>
         ) : (
-          <div className="request-table-wrapper">
-            <table className="request-table">
-              <thead>
-                <tr>
-                  <th>Request ID</th>
-                  <th>Module</th>
-                  <th>Action</th>
-                  <th>Requested By</th>
-                  <th>Requested At</th>
-                  <th>Status</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {pendingRequests.map((request) => (
-                  <tr key={request.id}>
-                    <td>{request.id}</td>
-                    <td>{request.module}</td>
-                    <td>{request.action}</td>
-                    <td>{request.requestedBy}</td>
-
-                    <td>
-                      {request.requestedAt
-                        ? new Date(
-                            request.requestedAt
-                          ).toLocaleString()
-                        : "-"}
-                    </td>
-
-                    <td>
-                      <span className="request-status status-pending">
-                        PENDING
-                      </span>
-                    </td>
-
-                    <td>
-                      <button
-                        type="button"
-                        className="employee-edit-btn"
-                        title="View Request"
-                        onClick={() => handleView(request)}
-                      >
-                        <Eye size={17} />
-                      </button>
-                    </td>
+          <>
+            <div className="request-table-wrapper">
+              <table className="request-table">
+                <thead>
+                  <tr>
+                    <th>Request ID</th>
+                    <th>Module</th>
+                    <th>Action</th>
+                    <th>Requested By</th>
+                    <th>Requested At</th>
+                    <th>Status</th>
+                    <th>Details</th>
                   </tr>
+                </thead>
+
+                <tbody>
+                  {requests.map((request) => (
+                    <tr key={request.id}>
+                      <td>{request.id}</td>
+                      <td>{request.module}</td>
+                      <td>{request.action}</td>
+                      <td>{request.requestedBy}</td>
+
+                      <td>
+                        {request.requestedAt
+                          ? new Date(
+                              request.requestedAt
+                            ).toLocaleString()
+                          : "-"}
+                      </td>
+
+                      <td>
+                        <span className="request-status status-pending">
+                          {request.status}
+                        </span>
+                      </td>
+
+                      <td>
+                        <button
+                          type="button"
+                          className="employee-edit-btn review-btn"
+                          title="View Request"
+                          onClick={() => handleView(request)}
+                        >
+                          <Eye size={15} />
+                          <span>Review</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            <div className="audit-pagination">
+              <div className="audit-pagination-info">
+                <span>Rows per page</span>
+
+                <select
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="audit-page-size"
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                </select>
+
+                <span>
+                  {startIndex + 1}–{endIndex} of {totalRecords}
+                </span>
+              </div>
+
+              <div className="audit-pagination-buttons">
+                <button
+                  type="button"
+                  className="audit-page-button"
+                  disabled={safeCurrentPage === 1}
+                  onClick={() =>
+                    setCurrentPage((page) => Math.max(1, page - 1))
+                  }
+                >
+                  <ChevronLeft size={18} />
+                </button>
+
+                {getPageNumbers().map((page) => (
+                  <button
+                    type="button"
+                    key={page}
+                    className={`audit-page-button ${
+                      safeCurrentPage === page ? "active" : ""
+                    }`}
+                    onClick={() => setCurrentPage(page)}
+                  >
+                    {page}
+                  </button>
                 ))}
-              </tbody>
-            </table>
-          </div>
+
+                <button
+                  type="button"
+                  className="audit-page-button"
+                  disabled={safeCurrentPage === totalPages}
+                  onClick={() =>
+                    setCurrentPage((page) =>
+                      Math.min(totalPages, page + 1)
+                    )
+                  }
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </section>
 
@@ -477,7 +539,6 @@ function MakerChecker() {
             className="audit-modal"
             onClick={(event) => event.stopPropagation()}
           >
-            {/* Modal Header */}
             <div className="audit-modal-header">
               <div className="audit-modal-title">
                 <div className="audit-modal-title-icon">
@@ -502,7 +563,6 @@ function MakerChecker() {
             </div>
 
             <div className="audit-modal-body">
-              {/* Request Status */}
               <div className="audit-detail-status-row">
                 <span className="audit-detail-label">
                   Request Status
@@ -513,7 +573,6 @@ function MakerChecker() {
                 </span>
               </div>
 
-              {/* Request Information */}
               <div className="audit-detail-grid">
                 <div className="audit-detail-card">
                   <Layers size={18} />
@@ -554,14 +613,12 @@ function MakerChecker() {
                 </div>
               </div>
 
-              {/* Old Data and New Data */}
               <DataComparison
                 oldData={selectedRequest.oldData}
                 newData={selectedRequest.newData}
                 action={selectedRequest.action}
               />
 
-              {/* Checker Remarks */}
               {isChecker && (
                 <div className="employee-form-field">
                   <label>Rejection Remarks</label>
@@ -579,7 +636,6 @@ function MakerChecker() {
               )}
             </div>
 
-            {/* Modal Footer */}
             <div className="audit-modal-footer">
               <button
                 type="button"
