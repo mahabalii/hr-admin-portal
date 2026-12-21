@@ -6,23 +6,30 @@ export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface MakerRequest {
   id: string;
+  requestCode?: string;
   module: string;
   action: RequestAction;
   recordId?: string | number;
+  title?: string;
+  description?: string;
   oldData?: Record<string, unknown> | null;
   newData?: Record<string, unknown> | null;
   requestedBy: string;
+  requestedByName?: string;
+  createdById?: string | null;
   requestedAt: string;
   status: RequestStatus;
   remarks?: string;
   reviewedAt?: string;
   reviewedBy?: string;
+  reviewedById?: string | null;
 }
 
 export interface RequestsResponse {
   success: boolean;
   message: string;
   data: MakerRequest[];
+  total?: number;
 }
 
 export interface PaginatedRequestsResponse {
@@ -51,25 +58,32 @@ export interface ReviewRequestPayload {
   remarks: string;
 }
 
-// In-memory cache for paginated requests
 const paginatedRequestsCache = new Map<string, PaginatedRequestsResponse>();
+const paginatedAuditCache = new Map<string, PaginatedRequestsResponse>();
 
 export const clearRequestsCache = () => {
   paginatedRequestsCache.clear();
 };
 
-// Fetch all requests from Mockoon
+export const clearAuditCache = () => {
+  paginatedAuditCache.clear();
+};
+
+// Fetch all pending requests from Quarkus/PostgreSQL
 export const getRequests = async (): Promise<RequestsResponse> => {
-  const response = await api.get<MakerRequest[]>("/requests");
+  const response = await api.get<RequestsResponse>("/requests", {
+    params: { status: "PENDING" },
+  });
 
   return {
-    success: true,
-    message: "Requests fetched successfully",
-    data: response.data,
+    success: response.data.success,
+    message: response.data.message,
+    data: response.data.data ?? [],
+    total: response.data.total ?? response.data.data?.length ?? 0,
   };
 };
 
-// Fetch paginated requests with caching
+// Fetch paginated pending requests
 export const getPaginatedRequests = async (
   page: number,
   limit: number,
@@ -82,62 +96,48 @@ export const getPaginatedRequests = async (
     return paginatedRequestsCache.get(cacheKey)!;
   }
 
-  const response = await api.get<MakerRequest[]>("/requests", {
+  const response = await api.get<PaginatedRequestsResponse>("/requests", {
     params: {
+      status: "PENDING",
       page,
       limit,
-      sort: "requestedAt",
-      order: "desc",
       ...(normalizedSearch ? { search: normalizedSearch } : {}),
     },
   });
 
-  const totalHeader = response.headers["x-total-count"];
-  const total = totalHeader ? Number(totalHeader) : response.data.length;
-
+  const data = response.data.data ?? [];
   const result: PaginatedRequestsResponse = {
     success: true,
-    message: "Paginated requests fetched successfully",
-    data: response.data,
-    total,
+    message: response.data.message || "Paginated requests fetched successfully",
+    data,
+    total: response.data.total ?? data.length,
   };
 
   paginatedRequestsCache.set(cacheKey, result);
-
   return result;
 };
 
-// Submit request to Mockoon
+// Submit new request (backend auto-fills createdById, requestCode & oldData)
 export const submitRequest = async (
   payload: SubmitRequestPayload
 ): Promise<SingleRequestResponse> => {
-  const requestData = {
-    ...payload,
-    requestedAt: new Date().toISOString(),
-    status: "PENDING" as RequestStatus,
-  };
-
-  const response = await api.post<MakerRequest>("/requests", requestData);
-
+  const response = await api.post<SingleRequestResponse>("/requests", payload);
   clearRequestsCache();
-
-  return {
-    success: true,
-    message: "Request submitted successfully",
-    data: response.data,
-  };
+  return response.data;
 };
 
-// Approve request
+// Approve request (backend applies CRUD change & moves status to APPROVED atomically)
 export const approveRequest = async (
-  id: string
+  id: string,
+  remarks?: string
 ): Promise<SingleRequestResponse> => {
   const response = await api.patch<SingleRequestResponse>(
-    `/requests/${id}/approve`
+    `/requests/${id}/approve`,
+    { remarks: remarks?.trim() || "" }
   );
 
   clearRequestsCache();
-
+  clearAuditCache();
   return response.data;
 };
 
@@ -152,98 +152,58 @@ export const rejectRequest = async (
   );
 
   clearRequestsCache();
-
+  clearAuditCache();
   return response.data;
 };
 
-// Update request in Mockoon CRUD bucket
-export const updateRequest = async (
-  id: string,
-  changes: Partial<MakerRequest>
-): Promise<SingleRequestResponse> => {
-  const response = await api.patch<MakerRequest>(`/requests/${id}`, changes);
-
-  clearRequestsCache();
-
-  return {
-    success: true,
-    message: "Request updated successfully",
-    data: response.data,
-  };
-};
-
-// Delete request from /requests after moving to /audit-requests
-export const deleteRequest = async (id: string): Promise<void> => {
-  await api.delete(`/requests/${id}`);
-  clearRequestsCache();
-};
-
-// In-memory cache for paginated audit requests
-const paginatedAuditCache = new Map<string, PaginatedRequestsResponse>();
-
-export const clearAuditCache = () => {
-  paginatedAuditCache.clear();
-};
-
-// Fetch all audit requests (for total Approved / Rejected counts)
+// Fetch all approved/rejected requests for summary counts
 export const getAuditRequests = async (): Promise<RequestsResponse> => {
-  const response = await api.get<MakerRequest[]>("/audit-requests");
+  const response = await api.get<RequestsResponse>("/requests", {
+    params: { status: "AUDIT" },
+  });
 
   return {
-    success: true,
-    message: "Audit requests fetched successfully",
-    data: response.data,
+    success: response.data.success,
+    message: response.data.message,
+    data: response.data.data ?? [],
+    total: response.data.total ?? response.data.data?.length ?? 0,
   };
 };
 
-// Server-side paginated audit requests
+// Fetch paginated audit requests with server-side status & search filtering
 export const getPaginatedAuditRequests = async (
   page: number,
   limit: number,
-  search?: string
+  search?: string,
+  status: "ALL" | "APPROVED" | "REJECTED" = "ALL"
 ): Promise<PaginatedRequestsResponse> => {
   const normalizedSearch = search?.trim().toLowerCase() || "";
-  const cacheKey = `${page}-${limit}-${normalizedSearch}`;
+  const apiStatus =
+    status === "APPROVED" || status === "REJECTED" ? status : "AUDIT";
+  const cacheKey = `${page}-${limit}-${normalizedSearch}-${apiStatus}`;
 
   if (paginatedAuditCache.has(cacheKey)) {
     return paginatedAuditCache.get(cacheKey)!;
   }
 
-  const response = await api.get<MakerRequest[]>("/audit-requests", {
+  const response = await api.get<PaginatedRequestsResponse>("/requests", {
     params: {
+      status: apiStatus,
       page,
       limit,
-      sort: "requestedAt",
-      order: "desc",
       ...(normalizedSearch ? { search: normalizedSearch } : {}),
     },
   });
 
-  const totalHeader = response.headers["x-total-count"];
-  const total = totalHeader ? Number(totalHeader) : response.data.length;
-
+  const data = response.data.data ?? [];
   const result: PaginatedRequestsResponse = {
     success: true,
-    message: "Paginated audit requests fetched successfully",
-    data: response.data,
-    total,
+    message:
+      response.data.message || "Paginated audit requests fetched successfully",
+    data,
+    total: response.data.total ?? data.length,
   };
 
   paginatedAuditCache.set(cacheKey, result);
-
   return result;
-};
-
-// Save approved/rejected request to /audit-requests
-export const createAuditRequest = async (
-  record: MakerRequest
-): Promise<SingleRequestResponse> => {
-  const response = await api.post<MakerRequest>("/audit-requests", record);
-  clearAuditCache();
-
-  return {
-    success: true,
-    message: "Audit record created",
-    data: response.data,
-  };
 };

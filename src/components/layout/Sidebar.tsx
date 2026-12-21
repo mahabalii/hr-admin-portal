@@ -66,7 +66,7 @@ function Sidebar() {
       name: "Audit History",
       path: "/audit",
       icon: History,
-      roles: ["COMMON", "MAKER", "CHECKER"],
+      roles: ["MAKER", "CHECKER"],
     },
   ];
 

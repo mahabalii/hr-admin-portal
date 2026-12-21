@@ -13,6 +13,8 @@ import { getDashboardSummary } from "../services/dashboardService";
 
 function Dashboard() {
   const user = useSelector((state: RootState) => state.auth.user);
+  const isActionUser =
+    user?.role === "MAKER" || user?.role === "CHECKER";
 
   const [totalEmployees, setTotalEmployees] = useState(0);
   const [totalEmployeeTypes, setTotalEmployeeTypes] = useState(0);
@@ -20,26 +22,32 @@ function Dashboard() {
   const [pendingRequests, setPendingRequests] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchDashboardData = async () => {
       try {
         const response = await getDashboardSummary(user?.username);
         const data = response.data;
 
-        setTotalEmployees(data.totalEmployees ?? 0);
-        setTotalEmployeeTypes(data.employeeTypes ?? 0);
-        setTotalDepartments(data.departments ?? 0);
-        setPendingRequests(
-          user?.role === "CHECKER"
-            ? (data.pendingRequests ?? 0)
-            : (data.myPendingRequests ?? 0)
-        );
+        if (!cancelled) {
+          setTotalEmployees(data.totalEmployees ?? 0);
+          setTotalEmployeeTypes(data.employeeTypes ?? 0);
+          setTotalDepartments(data.departments ?? 0);
+          setPendingRequests(
+            isActionUser ? (data.pendingRequests ?? 0) : 0
+          );
+        }
       } catch (error) {
         console.error("Dashboard Summary API Error:", error);
       }
     };
 
-    fetchDashboardData();
-  }, [user?.username, user?.role]);
+    void fetchDashboardData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.username, isActionUser]);
 
   const cards = [
     {
@@ -57,14 +65,15 @@ function Dashboard() {
       value: totalDepartments,
       icon: Building2,
     },
-    {
-      title:
-        user?.role === "CHECKER"
-          ? "Pending Requests"
-          : "My Pending Requests",
-      value: pendingRequests,
-      icon: Clock,
-    },
+    ...(isActionUser
+      ? [
+          {
+            title: "Pending Requests",
+            value: pendingRequests,
+            icon: Clock,
+          },
+        ]
+      : []),
   ];
 
   return (

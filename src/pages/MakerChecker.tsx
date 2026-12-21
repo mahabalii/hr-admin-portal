@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import axios from "axios";
 import {
   GitPullRequest,
   ClipboardList,
@@ -19,16 +20,26 @@ import { toast } from "react-toastify";
 
 import type { RootState } from "../store/store";
 import {
-  createAuditRequest,
-  deleteRequest,
+  approveRequest,
   getPaginatedRequests,
+  rejectRequest,
   type MakerRequest,
 } from "../services/requestService";
-import { applyApprovedRequest } from "../services/approvalService";
+import { clearModuleCache } from "../services/paginationHelper";
 
 import "../App.css";
 
 type ConfirmAction = "APPROVE" | "REJECT" | null;
+
+function getModuleCacheEndpoint(module: string): string | null {
+  const key = module.toUpperCase().replace(/[^A-Z]/g, "");
+  if (key === "EMPLOYEES" || key === "EMPLOYEE") return "/employees";
+  if (key === "EMPLOYEETYPES" || key === "EMPLOYEETYPE") return "/employee-types";
+  if (key === "DEPARTMENTS" || key === "DEPARTMENT") return "/departments";
+  if (key === "DESIGNATIONS" || key === "DESIGNATION") return "/designations";
+  if (key === "ATTENDANCE") return "/attendance";
+  return null;
+}
 
 function formatLabel(key: string): string {
   return key
@@ -150,9 +161,7 @@ function DataComparison({
 }
 
 function MakerChecker() {
-  const user = useSelector(
-    (state: RootState) => state.auth.user
-  );
+  const user = useSelector((state: RootState) => state.auth.user);
 
   const [requests, setRequests] = useState<MakerRequest[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
@@ -172,10 +181,26 @@ function MakerChecker() {
   const [pageSize, setPageSize] = useState(5);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const isChecker = user?.role === "CHECKER";
+  const isActionUser =
+    user?.role === "MAKER" || user?.role === "CHECKER";
 
-  // Server-side paginated fetch from /requests
+  const isOwnRequest = (request: MakerRequest): boolean => {
+    if (!user) return false;
+    if (request.createdById !== undefined && request.createdById !== null) {
+      return String(request.createdById) === String(user.id);
+    }
+    return (
+      request.requestedBy?.toLowerCase() === user.username?.toLowerCase()
+    );
+  };
+
+  const canReviewRequest = (request: MakerRequest): boolean =>
+    isActionUser && request.status === "PENDING" && !isOwnRequest(request);
+
   useEffect(() => {
+    if (!isActionUser) {
+      return;
+    }
     let ignore = false;
 
     const fetchRequests = async () => {
@@ -195,7 +220,10 @@ function MakerChecker() {
         console.error("Request API Error:", err);
 
         if (!ignore) {
-          setError("Unable to load requests. Please try again.");
+          const message = axios.isAxiosError(err)
+            ? err.response?.data?.message
+            : undefined;
+          setError(message || "Unable to load requests. Please try again.");
         }
       } finally {
         if (!ignore) {
@@ -209,9 +237,8 @@ function MakerChecker() {
     return () => {
       ignore = true;
     };
-  }, [currentPage, pageSize, refreshKey]);
+  }, [currentPage, pageSize, refreshKey, isActionUser]);
 
-  // Pagination calculations based on server total
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
@@ -219,6 +246,9 @@ function MakerChecker() {
 
   const getPageNumbers = () =>
     Array.from({ length: totalPages }, (_, index) => index + 1);
+
+  const getDisplayRequestId = (request: MakerRequest) =>
+    request.requestCode || request.id;
 
   const handleView = (request: MakerRequest) => {
     setSelectedRequest(request);
@@ -234,29 +264,23 @@ function MakerChecker() {
     setConfirmAction(null);
   };
 
-  // Approve request -> apply changes -> save to /audit-requests -> delete from /requests
   const handleApprove = async () => {
-    if (!selectedRequest || !isChecker || processing) return;
-
-    if (selectedRequest.status !== "PENDING") {
-      toast.error("This request has already been reviewed.");
+    if (!selectedRequest || !canReviewRequest(selectedRequest) || processing) {
       return;
     }
 
     try {
       setProcessing(true);
 
-      await applyApprovedRequest(selectedRequest);
+      await approveRequest(selectedRequest.id, remarks);
 
-      const approvedRecord: MakerRequest = {
-        ...selectedRequest,
-        status: "APPROVED",
-        reviewedAt: new Date().toISOString(),
-        reviewedBy: user?.username || user?.name || "Checker",
-      };
-
-      await createAuditRequest(approvedRecord);
-      await deleteRequest(selectedRequest.id);
+      const moduleEndpoint = getModuleCacheEndpoint(selectedRequest.module);
+      if (moduleEndpoint) {
+        clearModuleCache(moduleEndpoint);
+        if (moduleEndpoint === "/employees" && selectedRequest.action === "DELETE") {
+          clearModuleCache("/attendance");
+        }
+      }
 
       toast.success("Request approved successfully!");
 
@@ -264,7 +288,6 @@ function MakerChecker() {
       setRemarks("");
       setConfirmAction(null);
 
-      // Go back a page if last item on current page was removed
       if (requests.length === 1 && currentPage > 1) {
         setCurrentPage((page) => page - 1);
       } else {
@@ -272,18 +295,17 @@ function MakerChecker() {
       }
     } catch (err) {
       console.error("Approve Request Error:", err);
-      toast.error("Unable to approve request. Please try again.");
+      const message = axios.isAxiosError(err)
+        ? err.response?.data?.message
+        : undefined;
+      toast.error(message || "Unable to approve request. Please try again.");
     } finally {
       setProcessing(false);
     }
   };
 
-  // Reject request -> save to /audit-requests -> delete from /requests
   const handleReject = async () => {
-    if (!selectedRequest || !isChecker || processing) return;
-
-    if (selectedRequest.status !== "PENDING") {
-      toast.error("This request has already been reviewed.");
+    if (!selectedRequest || !canReviewRequest(selectedRequest) || processing) {
       return;
     }
 
@@ -295,16 +317,9 @@ function MakerChecker() {
     try {
       setProcessing(true);
 
-      const rejectedRecord: MakerRequest = {
-        ...selectedRequest,
-        status: "REJECTED",
+      await rejectRequest(selectedRequest.id, {
         remarks: remarks.trim(),
-        reviewedAt: new Date().toISOString(),
-        reviewedBy: user?.username || user?.name || "Checker",
-      };
-
-      await createAuditRequest(rejectedRecord);
-      await deleteRequest(selectedRequest.id);
+      });
 
       toast.success("Request rejected successfully!");
 
@@ -319,7 +334,10 @@ function MakerChecker() {
       }
     } catch (err) {
       console.error("Reject Request Error:", err);
-      toast.error("Unable to save rejection.");
+      const message = axios.isAxiosError(err)
+        ? err.response?.data?.message
+        : undefined;
+      toast.error(message || "Unable to reject request. Please try again.");
     } finally {
       setProcessing(false);
     }
@@ -328,9 +346,7 @@ function MakerChecker() {
   const handleConfirmAction = async () => {
     if (!confirmAction || processing) return;
 
-    const action = confirmAction;
-
-    if (action === "APPROVE") {
+    if (confirmAction === "APPROVE") {
       await handleApprove();
     } else {
       await handleReject();
@@ -343,9 +359,20 @@ function MakerChecker() {
     return <p>Please login to continue.</p>;
   }
 
+  if (!isActionUser) {
+    return (
+      <div className="maker-checker-page">
+        <div className="request-empty-state">
+          <GitPullRequest size={38} />
+          <h3>Access Restricted</h3>
+          <p>You do not have access to the Maker–Checker module.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="maker-checker-page">
-      {/* Page Header */}
       <div className="maker-checker-header">
         <div>
           <h1>Maker–Checker</h1>
@@ -355,7 +382,6 @@ function MakerChecker() {
         <span className="role-badge">{user.role}</span>
       </div>
 
-      {/* Pending Count */}
       <div className="request-summary">
         <div className="request-summary-card">
           <div className="summary-icon pending-icon">
@@ -370,7 +396,6 @@ function MakerChecker() {
         </div>
       </div>
 
-      {/* Requests Section */}
       <section className="request-section">
         <div className="request-section-heading">
           <ClipboardList size={22} />
@@ -412,16 +437,14 @@ function MakerChecker() {
                 <tbody>
                   {requests.map((request) => (
                     <tr key={request.id}>
-                      <td>{request.id}</td>
+                      <td>{getDisplayRequestId(request)}</td>
                       <td>{request.module}</td>
                       <td>{request.action}</td>
                       <td>{request.requestedBy}</td>
 
                       <td>
                         {request.requestedAt
-                          ? new Date(
-                              request.requestedAt
-                            ).toLocaleString()
+                          ? new Date(request.requestedAt).toLocaleString()
                           : "-"}
                       </td>
 
@@ -439,7 +462,7 @@ function MakerChecker() {
                           onClick={() => handleView(request)}
                         >
                           <Eye size={15} />
-                          <span>Review</span>
+                          <span>{isOwnRequest(request) ? "View" : "Review"}</span>
                         </button>
                       </td>
                     </tr>
@@ -448,7 +471,6 @@ function MakerChecker() {
               </table>
             </div>
 
-            {/* Pagination */}
             <div className="audit-pagination">
               <div className="audit-pagination-info">
                 <span>Rows per page</span>
@@ -514,27 +536,13 @@ function MakerChecker() {
         )}
       </section>
 
-      {/* Role Information */}
       <div className="role-information">
-        {isChecker ? (
-          <>
-            <ClipboardList size={17} />
-            Review requests and approve or reject them.
-          </>
-        ) : (
-          <>
-            <GitPullRequest size={17} />
-            You can view all pending requests. Only Checker can approve or reject.
-          </>
-        )}
+        <ClipboardList size={17} />
+        You can approve or reject requests submitted by other users, but not your own.
       </div>
 
-      {/* Request Details Modal */}
       {selectedRequest && (
-        <div
-          className="audit-modal-overlay"
-          onClick={closeDetails}
-        >
+        <div className="audit-modal-overlay" onClick={closeDetails}>
           <div
             className="audit-modal"
             onClick={(event) => event.stopPropagation()}
@@ -547,7 +555,7 @@ function MakerChecker() {
 
                 <div>
                   <h2>Request Details</h2>
-                  <p>Request ID: {selectedRequest.id}</p>
+                  <p>Request ID: {getDisplayRequestId(selectedRequest)}</p>
                 </div>
               </div>
 
@@ -564,9 +572,7 @@ function MakerChecker() {
 
             <div className="audit-modal-body">
               <div className="audit-detail-status-row">
-                <span className="audit-detail-label">
-                  Request Status
-                </span>
+                <span className="audit-detail-label">Request Status</span>
 
                 <span className="audit-detail-status audit-detail-pending">
                   {selectedRequest.status}
@@ -604,9 +610,7 @@ function MakerChecker() {
                     <span>Requested At</span>
                     <strong>
                       {selectedRequest.requestedAt
-                        ? new Date(
-                            selectedRequest.requestedAt
-                          ).toLocaleString()
+                        ? new Date(selectedRequest.requestedAt).toLocaleString()
                         : "-"}
                     </strong>
                   </div>
@@ -619,20 +623,23 @@ function MakerChecker() {
                 action={selectedRequest.action}
               />
 
-              {isChecker && (
+              {canReviewRequest(selectedRequest) ? (
                 <div className="employee-form-field">
-                  <label>Rejection Remarks</label>
+                  <label>Remarks (required for rejection)</label>
 
                   <textarea
                     rows={3}
                     value={remarks}
-                    onChange={(event) =>
-                      setRemarks(event.target.value)
-                    }
+                    onChange={(event) => setRemarks(event.target.value)}
                     placeholder="Enter reason if rejecting this request..."
                     disabled={processing}
                   />
                 </div>
+              ) : (
+                <p className="audit-action-note">
+                  <Activity size={15} />
+                  You submitted this request, so another user must approve or reject it.
+                </p>
               )}
             </div>
 
@@ -646,7 +653,7 @@ function MakerChecker() {
                 Close
               </button>
 
-              {isChecker && (
+              {canReviewRequest(selectedRequest) && (
                 <>
                   <button
                     type="button"
@@ -674,23 +681,16 @@ function MakerChecker() {
         </div>
       )}
 
-      {/* Confirmation Modal */}
       {confirmAction && selectedRequest && (
         <div className="employee-modal-overlay">
           <div className="confirm-modal">
             <h3>
-              Confirm{" "}
-              {confirmAction === "APPROVE"
-                ? "Approval"
-                : "Rejection"}
+              Confirm {confirmAction === "APPROVE" ? "Approval" : "Rejection"}
             </h3>
 
             <p>
               Are you sure you want to{" "}
-              {confirmAction === "APPROVE"
-                ? "approve"
-                : "reject"}{" "}
-              this request?
+              {confirmAction === "APPROVE" ? "approve" : "reject"} this request?
             </p>
 
             <div className="employee-modal-actions">
@@ -715,10 +715,7 @@ function MakerChecker() {
                 }}
                 disabled={processing}
               >
-                Confirm{" "}
-                {confirmAction === "APPROVE"
-                  ? "Approve"
-                  : "Reject"}
+                Confirm {confirmAction === "APPROVE" ? "Approve" : "Reject"}
               </button>
             </div>
           </div>

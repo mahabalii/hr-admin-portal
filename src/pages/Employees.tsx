@@ -104,8 +104,8 @@ const validatePhone = (phone: string): string => {
 
 function Employees() {
   const user = useSelector((state: RootState) => state.auth.user);
-  const isMaker = user?.role === "MAKER";
-
+  const isMaker = user?.role === "MAKER" || user?.role === "CHECKER";
+  
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [departments, setDepartments] = useState<Department[]>([]);

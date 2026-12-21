@@ -40,7 +40,7 @@ const safeText = (value: unknown): string =>
 
 function Designations() {
   const user = useSelector((state: RootState) => state.auth.user);
-  const isMaker = user?.role === "MAKER";
+  const isMaker = user?.role === "MAKER" || user?.role === "CHECKER";
 
   const [designations, setDesignations] = useState<Designation[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);

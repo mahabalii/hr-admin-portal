@@ -46,8 +46,8 @@ const validateField = (field: keyof EmployeeTypeForm, value: string) => {
 
 function EmployeeTypes() {
   const user = useSelector((state: RootState) => state.auth.user);
-  const isMaker = user?.role === "MAKER";
-
+  const isMaker = user?.role === "MAKER" || user?.role === "CHECKER";
+ 
   const [employeeTypes, setEmployeeTypes] = useState<EmployeeType[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");

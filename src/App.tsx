@@ -68,7 +68,7 @@ function App() {
             <Route
               element={
                 <RoleBasedRoute
-                  allowedRoles={["COMMON", "MAKER", "CHECKER"]}
+                  allowedRoles={["MAKER", "CHECKER"]}
                 />
               }
             >

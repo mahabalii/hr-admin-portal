@@ -6,6 +6,10 @@ import { Avatar } from "@astryxdesign/core/Avatar";
 
 import type { RootState, AppDispatch } from "../../store/store";
 import { clearUser } from "../../store/slices/authSlice";
+import {
+  clearRequestsCache,
+  clearAuditCache,
+} from "../../services/requestService";
 
 import Sidebar from "./Sidebar";
 import { ThemeContext } from "../../context/ThemeContext";
@@ -27,6 +31,9 @@ function DashboardLayout() {
   const { theme, toggleTheme } = themeContext;
 
   const handleLogout = () => {
+    clearRequestsCache();
+    clearAuditCache();
+    sessionStorage.removeItem("hr_admin_auth");
     dispatch(clearUser());
     setSidebarOpen(false);
     navigate("/login", { replace: true });

@@ -40,8 +40,8 @@ const ITEMS_PER_PAGE = 5;
 
 function Departments() {
   const user = useSelector((state: RootState) => state.auth.user);
-  const isMaker = user?.role === "MAKER";
-
+  const isMaker = user?.role === "MAKER" || user?.role === "CHECKER";
+  
   const [departments, setDepartments] = useState<Department[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");

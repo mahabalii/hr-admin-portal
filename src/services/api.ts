@@ -7,25 +7,20 @@ const api = axios.create({
   },
 });
 
+api.interceptors.request.use((config) => {
+  try {
+    const stored = sessionStorage.getItem("hr_admin_auth");
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed?.token) {
+        config.headers.Authorization = `Bearer ${parsed.token}`;
+      }
+    }
+  } catch {
+    // Ignore malformed session data
+  }
+
+  return config;
+});
+
 export default api;
-
-export type UserRole = "COMMON" | "MAKER" | "CHECKER";
-
-export interface User {
-  id: string;
-  name: string;
-  username: string;
-  role: UserRole;
-}
-
-export interface LoginCredentials {
-  username: string;
-  password: string;
-}
-
-export interface LoginResponse {
-  success: boolean;
-  message: string;
-  user: User;
-  token: string;
-}

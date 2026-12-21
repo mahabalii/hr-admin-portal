@@ -36,7 +36,6 @@ interface FieldErrors {
   employeeId?: string;
   date?: string;
   checkIn?: string;
-  checkOut?: string;
 }
 
 const emptyForm: AttendanceForm = {
@@ -92,10 +91,36 @@ const normalizeTime = (value: unknown): string => {
   return "";
 };
 
+// Format 24-hour or 12-hour time consistently into hh:mm AM/PM
+const formatDisplayTime = (value: unknown): string => {
+  const time = safeText(value).trim();
+
+  if (!time) return "-";
+
+  const twelveHour = time.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (twelveHour) {
+    return `${twelveHour[1].padStart(2, "0")}:${
+      twelveHour[2]
+    } ${twelveHour[3].toUpperCase()}`;
+  }
+
+  const twentyFourHour = time.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (twentyFourHour) {
+    const rawHours = Number(twentyFourHour[1]);
+    const minutes = twentyFourHour[2];
+    const period = rawHours >= 12 ? "PM" : "AM";
+    const hours12 = rawHours % 12 === 0 ? 12 : rawHours % 12;
+
+    return `${String(hours12).padStart(2, "0")}:${minutes} ${period}`;
+  }
+
+  return time;
+};
+
 function AttendancePage() {
   const user = useSelector((state: RootState) => state.auth.user);
-  const isMaker = user?.role === "MAKER";
-  const canAddAttendance = isMaker || user?.role === "COMMON";
+  const isMaker = user?.role === "MAKER" || user?.role === "CHECKER";
+  const canAddAttendance = isMaker;
 
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
@@ -249,10 +274,6 @@ function AttendancePage() {
       return "Check In time is required.";
     }
 
-    if (field === "checkOut" && form.status !== "ABSENT" && !value) {
-      return "Check Out time is required.";
-    }
-
     return "";
   };
 
@@ -262,10 +283,10 @@ function AttendancePage() {
       [field]: value,
     }));
 
-    if (field !== "status") {
+    if (field === "employeeId" || field === "date" || field === "checkIn") {
       setFieldErrors((previous) => ({
         ...previous,
-        [field]: validateField(field as keyof FieldErrors, value),
+        [field]: validateField(field, value),
       }));
     }
 
@@ -273,7 +294,6 @@ function AttendancePage() {
       setFieldErrors((previous) => ({
         ...previous,
         checkIn: "",
-        checkOut: "",
       }));
     }
 
@@ -281,7 +301,6 @@ function AttendancePage() {
       setFieldErrors((previous) => ({
         ...previous,
         checkIn: form.checkIn ? "" : "Check In time is required.",
-        checkOut: form.checkOut ? "" : "Check Out time is required.",
       }));
     }
   };
@@ -291,12 +310,10 @@ function AttendancePage() {
       employeeId: validateField("employeeId", form.employeeId),
       date: validateField("date", form.date),
       checkIn: validateField("checkIn", form.checkIn),
-      checkOut: validateField("checkOut", form.checkOut),
     };
 
     if (form.status === "ABSENT") {
       errors.checkIn = "";
-      errors.checkOut = "";
     }
 
     setFieldErrors(errors);
@@ -406,8 +423,14 @@ function AttendancePage() {
         employeeId: form.employeeId,
         employeeName,
         date: form.date,
-        checkIn: form.status === "ABSENT" ? "" : form.checkIn,
-        checkOut: form.status === "ABSENT" ? "" : form.checkOut,
+        checkIn:
+          form.status === "ABSENT" || !form.checkIn
+            ? ""
+            : formatDisplayTime(form.checkIn),
+        checkOut:
+          form.status === "ABSENT" || !form.checkOut
+            ? ""
+            : formatDisplayTime(form.checkOut),
         status: form.status,
       };
 
@@ -515,8 +538,8 @@ function AttendancePage() {
                   <td>{safeText(item.employeeId) || "—"}</td>
                   <td>{safeText(item.employeeName) || "—"}</td>
                   <td>{safeText(item.date) || "—"}</td>
-                  <td>{safeText(item.checkIn) || "-"}</td>
-                  <td>{safeText(item.checkOut) || "-"}</td>
+                  <td>{formatDisplayTime(item.checkIn)}</td>
+                  <td>{formatDisplayTime(item.checkOut)}</td>
 
                   <td>
                     <span
@@ -709,26 +732,14 @@ function AttendancePage() {
                 </div>
 
                 <div className="employee-form-field">
-                  <label>
-                    Check Out{" "}
-                    {form.status !== "ABSENT" && (
-                      <span className="required-star">*</span>
-                    )}
-                  </label>
+                  <label>Check Out</label>
 
                   <input
                     type="time"
                     disabled={form.status === "ABSENT"}
                     value={form.checkOut}
-                    aria-invalid={!!fieldErrors.checkOut}
                     onChange={(e) => handleChange("checkOut", e.target.value)}
                   />
-
-                  {fieldErrors.checkOut && (
-                    <small className="field-error">
-                      {fieldErrors.checkOut}
-                    </small>
-                  )}
                 </div>
 
                 <div className="employee-form-field">

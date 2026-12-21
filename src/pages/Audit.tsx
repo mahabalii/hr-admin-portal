@@ -246,6 +246,9 @@ function Audit() {
   const getPageNumbers = () =>
     Array.from({ length: totalPages }, (_, index) => index + 1);
 
+  const getDisplayRequestId = (request: MakerRequest) =>
+    request.requestCode || request.id;
+
   const formatDate = (date?: string) => {
     if (!date) return "-";
 
@@ -359,6 +362,7 @@ function Audit() {
                   <th>Requested By</th>
                   <th>Requested At</th>
                   <th>Status</th>
+                  <th>Action By</th>
                   <th>Remarks</th>
                   <th>Details</th>
                 </tr>
@@ -367,7 +371,7 @@ function Audit() {
               <tbody>
                 {displayedRequests.map((request) => (
                   <tr key={request.id}>
-                    <td>{request.id}</td>
+                    <td>{getDisplayRequestId(request)}</td>
                     <td>{request.module}</td>
                     <td>{request.action}</td>
                     <td>{request.requestedBy || "-"}</td>
@@ -379,6 +383,7 @@ function Audit() {
                         {request.status}
                       </span>
                     </td>
+                    <td>{request.reviewedBy || "-"}</td>
                     <td>{request.remarks || "-"}</td>
                     <td>
                       <button
@@ -480,7 +485,7 @@ function Audit() {
 
                 <div>
                   <h2>Audit Details</h2>
-                  <p>Request ID: {selectedRequest.id}</p>
+                  <p>Request ID: {getDisplayRequestId(selectedRequest)}</p>
                 </div>
               </div>
 
@@ -538,6 +543,26 @@ function Audit() {
                     <span>Requested At</span>
                     <strong>
                       {formatDate(selectedRequest.requestedAt)}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="audit-detail-card">
+                  <User size={18} />
+                  <div>
+                    <span>Action By</span>
+                    <strong>
+                      {selectedRequest.reviewedBy || "-"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="audit-detail-card">
+                  <Clock size={18} />
+                  <div>
+                    <span>Reviewed At</span>
+                    <strong>
+                      {formatDate(selectedRequest.reviewedAt)}
                     </strong>
                   </div>
                 </div>
